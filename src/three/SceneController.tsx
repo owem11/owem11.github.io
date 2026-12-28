@@ -67,7 +67,7 @@ interface SceneControllerProps {
 }
 
 const INSPECT_DISTANCE = 2.8;
-const EXPAND_OVERSCAN = 1.01;
+const EXPAND_OVERSCAN = 1.02;
 const CLEARANCE_ARC_HEIGHT = 1.15;
 const IDENTITY_QUAT = new THREE.Quaternion();
 const LOCAL_FRONT_NORMAL = new THREE.Vector3(0, 0, 1);
@@ -551,7 +551,7 @@ export function SceneController({
       const bottom = Math.max(0, vh - maxY);
       const left = Math.max(0, minX);
       const domScale = Math.min(1, rectW / vw, rectH / vh);
-      const domOpacity = clamp01((u - 0.5) / 0.1);
+      const domOpacity = clamp01((u - 0.5) / 0.06);
 
       const { wrapEl, clipEl, scaleEl, color } = domHandle;
       wrapEl.style.pointerEvents = 'none';

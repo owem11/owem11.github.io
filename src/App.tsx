@@ -7,6 +7,7 @@ import { Navbar } from './components/Navbar';
 import { HeroOverlay } from './components/HeroOverlay';
 import { ProjectSection } from './components/ProjectSection';
 import { StageCanvas } from './three/StageCanvas';
+import { refreshScreenTexturesIfNeeded } from './three/cartridgeTextures';
 import {
   applySlotDomHidden,
   applySlotDomSettled,
@@ -316,6 +317,7 @@ function PortfolioShell() {
     const handleResize = () => {
       window.clearTimeout(resizeTimer);
       resizeTimer = window.setTimeout(() => {
+        refreshScreenTexturesIfNeeded(window.innerWidth);
         ScrollTrigger.refresh();
         syncAllFromTriggers();
       }, 150);

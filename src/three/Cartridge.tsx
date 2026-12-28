@@ -11,22 +11,24 @@ import { scrollState } from './scrollStore';
 export const CARTRIDGE_WIDTH = 2.4;
 export const CARTRIDGE_HEIGHT = 1.55;
 export const CARTRIDGE_DEPTH = 0.28;
-export const FRONT_PREVIEW_WIDTH = 2.18;
-export const FRONT_PREVIEW_HEIGHT = 1.4;
 export const PCB_PROTRUSION = 0.095;
 
-// Exact total geometric bounds (including side LED dots, top thumb grips, bottom PCB header/pins)
+// Exact total geometric bounds (unchanged: side LEDs, top grips, bottom PCB header/pins)
 export const CARTRIDGE_TOTAL_WIDTH = CARTRIDGE_WIDTH + (0.02 + 0.006) * 2; // 2.452
 export const CARTRIDGE_TOP_Y = CARTRIDGE_HEIGHT / 2 + 0.018 + 0.034 / 2;   // +0.810
 export const CARTRIDGE_BOTTOM_Y = -(CARTRIDGE_HEIGHT / 2 + PCB_PROTRUSION); // -0.870
 export const CARTRIDGE_TOTAL_HEIGHT = CARTRIDGE_TOP_Y - CARTRIDGE_BOTTOM_Y; // 1.680
 export const CARTRIDGE_CENTER_Y = (CARTRIDGE_TOP_Y + CARTRIDGE_BOTTOM_Y) / 2; // -0.030
 
-// Exact inner front screen bounds inside the 1024x660 front label canvas (12px border each side)
-export const FRONT_SCREEN_WIDTH = FRONT_PREVIEW_WIDTH * (1000 / 1024);
-export const FRONT_SCREEN_HEIGHT = FRONT_PREVIEW_HEIGHT * (636 / 660);
+// Widescreen 1.88:1 recessed front screen window centered in main front body
+export const FRONT_SCREEN_WIDTH = CARTRIDGE_WIDTH * 0.78;                  // 1.872
+export const FRONT_SCREEN_HEIGHT = FRONT_SCREEN_WIDTH / 1.88;              // ~0.996
 export const FRONT_SCREEN_CENTER_Y = 0;
-export const FRONT_SCREEN_Z = CARTRIDGE_DEPTH / 2 + 0.006;
+export const FRONT_SCREEN_Z = CARTRIDGE_DEPTH / 2 + 0.011;                 // 0.151
+
+// Back sticker keeps its generous 2.18 x 1.40 recessed label plane
+const BACK_STICKER_WIDTH = 2.18;
+const BACK_STICKER_HEIGHT = 1.4;
 
 const INK = '#11111F';
 const PCB_DARK = '#1E242B';
@@ -253,23 +255,65 @@ export function Cartridge({
         <Edges color={INK} threshold={15} />
       </mesh>
 
-      {/* FRONT FACE: Recessed bezel + label/UI preview CanvasTexture */}
+      {/* FRONT FACE: Full-face retro-industrial shell texture */}
       <mesh position={[0, 0, halfD + 0.002]}>
-        <planeGeometry args={[2.24, 1.44]} />
+        <planeGeometry args={[CARTRIDGE_WIDTH, CARTRIDGE_HEIGHT]} />
+        <meshBasicMaterial map={textures.shell} toneMapped={false} />
+      </mesh>
+
+      {/* Recessed dark #11111F screen bezel backing + widescreen 1.88:1 screen plane */}
+      <mesh position={[0, FRONT_SCREEN_CENTER_Y, halfD + 0.005]}>
+        <planeGeometry args={[FRONT_SCREEN_WIDTH + 0.084, FRONT_SCREEN_HEIGHT + 0.084]} />
         <meshBasicMaterial color={INK} toneMapped={false} />
       </mesh>
-      <mesh position={[0, 0, FRONT_SCREEN_Z]}>
-        <planeGeometry args={[FRONT_PREVIEW_WIDTH, FRONT_PREVIEW_HEIGHT]} />
+      <mesh position={[0, FRONT_SCREEN_CENTER_Y, FRONT_SCREEN_Z]}>
+        <planeGeometry args={[FRONT_SCREEN_WIDTH, FRONT_SCREEN_HEIGHT]} />
         <meshBasicMaterial map={textures.front} toneMapped={false} />
       </mesh>
-      <mesh position={[0, halfH - 0.022, halfD + 0.008]}>
-        <boxGeometry args={[CARTRIDGE_WIDTH - 0.04, 0.036, 0.016]} />
-        <meshBasicMaterial color={grooveColor} toneMapped={false} />
+
+      {/* Crisp thin 3D bezel lip bars framing the recessed screen cutout */}
+      <mesh
+        position={[
+          0,
+          FRONT_SCREEN_CENTER_Y + FRONT_SCREEN_HEIGHT / 2 + 0.022,
+          halfD + 0.011,
+        ]}
+      >
+        <boxGeometry args={[FRONT_SCREEN_WIDTH + 0.088, 0.044, 0.012]} />
+        <meshBasicMaterial color={INK} toneMapped={false} />
         <Edges color={INK} threshold={15} />
       </mesh>
-      <mesh position={[0, -halfH + 0.03, halfD + 0.008]}>
-        <boxGeometry args={[CARTRIDGE_WIDTH - 0.04, 0.046, 0.016]} />
-        <meshBasicMaterial color={grooveColor} toneMapped={false} />
+      <mesh
+        position={[
+          0,
+          FRONT_SCREEN_CENTER_Y - FRONT_SCREEN_HEIGHT / 2 - 0.022,
+          halfD + 0.011,
+        ]}
+      >
+        <boxGeometry args={[FRONT_SCREEN_WIDTH + 0.088, 0.044, 0.012]} />
+        <meshBasicMaterial color={INK} toneMapped={false} />
+        <Edges color={INK} threshold={15} />
+      </mesh>
+      <mesh
+        position={[
+          -(FRONT_SCREEN_WIDTH / 2 + 0.022),
+          FRONT_SCREEN_CENTER_Y,
+          halfD + 0.011,
+        ]}
+      >
+        <boxGeometry args={[0.044, FRONT_SCREEN_HEIGHT, 0.012]} />
+        <meshBasicMaterial color={INK} toneMapped={false} />
+        <Edges color={INK} threshold={15} />
+      </mesh>
+      <mesh
+        position={[
+          FRONT_SCREEN_WIDTH / 2 + 0.022,
+          FRONT_SCREEN_CENTER_Y,
+          halfD + 0.011,
+        ]}
+      >
+        <boxGeometry args={[0.044, FRONT_SCREEN_HEIGHT, 0.012]} />
+        <meshBasicMaterial color={INK} toneMapped={false} />
         <Edges color={INK} threshold={15} />
       </mesh>
 
@@ -279,7 +323,7 @@ export function Cartridge({
         <meshBasicMaterial color={INK} toneMapped={false} />
       </mesh>
       <mesh position={[0, 0, -(halfD + 0.006)]} rotation={[0, Math.PI, 0]}>
-        <planeGeometry args={[FRONT_PREVIEW_WIDTH, FRONT_PREVIEW_HEIGHT]} />
+        <planeGeometry args={[BACK_STICKER_WIDTH, BACK_STICKER_HEIGHT]} />
         <meshBasicMaterial map={textures.back} toneMapped={false} />
       </mesh>
 
