@@ -453,7 +453,7 @@ function PortfolioShell() {
                       className="relative z-10 min-h-full min-h-screen w-full bg-[#38BDF8] px-3 pt-24 pb-16 text-[#11111F] sm:px-5 lg:px-7"
                     >
                       <div className="mx-auto w-full max-w-[1720px]">
-                        <h2 className="mb-8 text-center font-display text-4xl font-extrabold tracking-tight text-white sm:mb-10 sm:text-5xl sm:font-black lg:text-6xl">
+                        <h2 className="mb-8 text-center font-display text-4xl font-bold tracking-[-0.03em] text-white sm:mb-10 sm:text-5xl lg:text-6xl xl:text-[4.5rem] 2xl:text-[5rem]">
                           More Projects &amp; Archives
                         </h2>
                         <SimulatorHost

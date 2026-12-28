@@ -1229,76 +1229,183 @@ function drawSimulatorInterior(
     }
 
     case 'raycast': {
-      ctx.fillStyle = '#0B0F11';
-      ctx.fillRect(x, y + barH, w, h - barH);
+      // Exact mirror of dark RayCasting01 Split View
+      const sy = y + barH;
+      const sh = h - barH;
+      ctx.fillStyle = '#0B0E14';
+      ctx.fillRect(x, sy, w, sh);
 
-      ctx.fillStyle = '#00B86B';
-      roundRect(ctx, bx, by, 174, 26, 5);
+      // 1. Single dark top telemetry HUD bar
+      const hudH = 30;
+      ctx.fillStyle = '#0D1118';
+      ctx.fillRect(x, sy, w, hudH);
+      ctx.fillStyle = '#1E2532';
+      ctx.fillRect(x, sy + hudH - 1, w, 1);
+
+      const segs: Array<[string, string, string?]> = [
+        ['FPS', '60.0'],
+        ['VIEW', 'Split'],
+        ['RAYS', '640'],
+        ['FISHEYE', 'Corrected'],
+        ['MODE', 'Textured'],
+        ['PACK', 'Catacomb'],
+      ];
+      let hx = x + 12;
+      ctx.textBaseline = 'middle';
+      segs.forEach(([k, v], idx) => {
+        ctx.fillStyle = '#64748B';
+        ctx.font = `600 9.5px ${MONO_FONT}`;
+        ctx.fillText(k, hx, sy + hudH / 2);
+        hx += ctx.measureText(k).width + 6;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = `700 9.5px ${MONO_FONT}`;
+        ctx.fillText(v, hx, sy + hudH / 2);
+        hx += ctx.measureText(v).width + 12;
+        if (idx < segs.length - 1) {
+          ctx.fillStyle = '#1E2532';
+          ctx.fillRect(hx - 6, sy + 6, 1, hudH - 12);
+        }
+      });
+
+      // 2. Main Split View cards
+      const botH = 24;
+      const vpY = sy + hudH + 10;
+      const vpH = sh - hudH - botH - 20;
+      const vpX = x + 10;
+      const vpW = w - 20;
+      const leftW = Math.round(vpW * 0.39);
+      const rightX = vpX + leftW + 10;
+      const rightW = vpW - leftW - 10;
+
+      // Left rounded 2D DDA grid card
+      ctx.fillStyle = '#0F131A';
+      roundRect(ctx, vpX, vpY, leftW, vpH, 8);
       ctx.fill();
-      ctx.fillStyle = INK;
-      ctx.font = `700 11px ${MONO_FONT}`;
-      ctx.fillText('MAP 01 · DOOM-64 STYLE', bx + 12, by + 13);
-      ctx.fillStyle = '#38BDF8';
+      ctx.strokeStyle = '#222936';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.fillStyle = '#CBD5E1';
+      ctx.font = `700 9px ${MONO_FONT}`;
+      ctx.fillText('2D TOP-DOWN DDA GRID', vpX + 10, vpY + 14);
+      ctx.fillStyle = '#64748B';
       ctx.textAlign = 'right';
-      ctx.fillText('60 FPS', bx + bw - 4, by + 13);
+      ctx.fillText('128/640 rays shown', vpX + leftW - 10, vpY + 14);
       ctx.textAlign = 'left';
 
-      const vx = bx;
-      const vy = by + 36;
-      const vw = bw;
-      const vh = bh - 42;
-      const cg = ctx.createLinearGradient(vx, vy, vx, vy + vh / 2);
-      cg.addColorStop(0, '#0B0E13');
-      cg.addColorStop(1, '#192226');
-      ctx.fillStyle = cg;
-      ctx.fillRect(vx, vy, vw, vh / 2);
-      const fg = ctx.createLinearGradient(vx, vy + vh / 2, vx, vy + vh);
-      fg.addColorStop(0, '#131A1D');
-      fg.addColorStop(1, '#090D0E');
-      ctx.fillStyle = fg;
-      ctx.fillRect(vx, vy + vh / 2, vw, vh / 2);
-
-      const slices = 34;
-      for (let i = 0; i < slices; i += 1) {
-        const dist = Math.abs(i - (slices - 1) / 2) / (slices / 2);
-        const wallH = vh * (0.28 + dist * 0.62);
-        const isExit = i >= 15 && i <= 18;
-        if (isExit) {
-          ctx.fillStyle = '#00C876';
-        } else {
-          const v = Math.round(45 + dist * 85);
-          ctx.fillStyle = i % 5 === 0 ? '#E5A00D' : `rgb(${v}, ${v + 12}, ${v + 18})`;
+      // Exact 16x12 wall grid inside left card
+      const mapRows = [
+        [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+        [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+        [1, 0, 0, 2, 2, 2, 2, 0, 0, 0, 3, 3, 3, 0, 0, 1],
+        [1, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 3, 0, 0, 1],
+        [1, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 3, 0, 0, 1],
+        [1, 0, 0, 4, 4, 4, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+        [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 4, 0, 1],
+        [1, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3, 3, 0, 4, 0, 1],
+        [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 1],
+        [1, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 4, 0, 1],
+        [1, 0, 0, 4, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 1],
+        [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+      ];
+      const cell = Math.min((leftW - 24) / 16, (vpH - 58) / 12);
+      const gx0 = vpX + (leftW - cell * 16) / 2;
+      const gy0 = vpY + 26 + (vpH - 58 - cell * 12) / 2;
+      ctx.fillStyle = '#0B0F16';
+      ctx.fillRect(gx0, gy0, cell * 16, cell * 12);
+      const tints = ['#5F6673', '#5F6673', '#5F6673', '#5F6673'];
+      for (let r = 0; r < 12; r += 1) {
+        for (let c = 0; c < 16; c += 1) {
+          const val = mapRows[r][c];
+          if (val > 0) {
+            ctx.fillStyle = tints[val - 1];
+            ctx.fillRect(gx0 + c * cell + 0.5, gy0 + r * cell + 0.5, cell - 1, cell - 1);
+          }
         }
-        ctx.fillRect(vx + (i * vw) / slices, vy + (vh - wallH) / 2, vw / slices - 1, wallH);
       }
 
-      // Corner minimap
-      ctx.fillStyle = 'rgba(10,14,18,0.84)';
-      ctx.fillRect(vx + 18, vy + vh - 112, 112, 94);
-      ctx.strokeStyle = '#00B86B';
-      ctx.lineWidth = 2.5;
-      ctx.strokeRect(vx + 18, vy + vh - 112, 112, 94);
-      ctx.fillStyle = 'rgba(0,230,118,0.28)';
+      // Blue #5b8def / Amber #e6a23c ray fan from (2.05, 4.45)
+      const plX = gx0 + 2.05 * cell;
+      const plY = gy0 + 4.45 * cell;
+      for (let i = 0; i < 24; i += 1) {
+        const a = -0.52 + (i / 23) * 1.04;
+        const dist = i < 9 ? 3.8 : 4.6;
+        const hitX = plX + Math.cos(a) * cell * Math.min(3.9, dist);
+        const hitY = plY + Math.sin(a) * cell * Math.min(2.6, Math.abs(Math.sin(a)) * 3.8);
+        const isV = i >= 6 && i <= 17;
+        ctx.strokeStyle = isV ? 'rgba(91,141,239,0.42)' : 'rgba(230,162,60,0.42)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(plX, plY);
+        ctx.lineTo(hitX, hitY);
+        ctx.stroke();
+        ctx.fillStyle = isV ? '#5b8def' : '#e6a23c';
+        ctx.beginPath();
+        ctx.arc(hitX, hitY, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#FFFFFF';
       ctx.beginPath();
-      ctx.moveTo(vx + 58, vy + vh - 46);
-      ctx.lineTo(vx + 112, vy + vh - 96);
-      ctx.lineTo(vx + 112, vy + vh - 32);
-      ctx.closePath();
+      ctx.arc(plX, plY, 3.2, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#FFD426';
-      ctx.fillRect(vx + 54, vy + vh - 50, 8, 8);
 
-      // Center Click to enter level badge
-      ctx.fillStyle = '#00B86B';
-      roundRect(ctx, vx + vw / 2 - 122, vy + vh / 2 - 24, 244, 48, 9);
-      ctx.fill();
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 3.5;
+      // Tiny legend dots bottom of 2D card
+      ctx.font = `600 8px ${MONO_FONT}`;
+      ctx.fillStyle = '#94A3B8';
+      ctx.fillText('1 catacomb  2 catacomb  3 catacomb  4 catacomb', vpX + 10, vpY + vpH - 12);
+
+      // Right rounded 2.5D card (matte dark ceiling/floor + stone-cobble catacomb walls)
+      ctx.save();
+      roundRect(ctx, rightX, vpY, rightW, vpH, 8);
+      ctx.clip();
+      const midY = vpY + vpH / 2;
+      const cGrad = ctx.createLinearGradient(0, vpY, 0, midY);
+      cGrad.addColorStop(0, '#0B0E14');
+      cGrad.addColorStop(1, '#131822');
+      ctx.fillStyle = cGrad;
+      ctx.fillRect(rightX, vpY, rightW, vpH / 2);
+      const fGrad = ctx.createLinearGradient(0, midY, 0, vpY + vpH);
+      fGrad.addColorStop(0, '#181E29');
+      fGrad.addColorStop(1, '#0D1117');
+      ctx.fillStyle = fGrad;
+      ctx.fillRect(rightX, midY, rightW, vpH / 2);
+
+      // Perspective dark charcoal/gray stone-cobble catacomb walls with neutral directional shading
+      const slices = 44;
+      for (let i = 0; i < slices; i += 1) {
+        const t = i / (slices - 1);
+        const wallH = vpH * (0.36 + Math.abs(t - 0.5) * 0.72);
+        const sx = rightX + (i * rightW) / slices;
+        const sw = rightW / slices + 1;
+        const isSideFace = t > 0.45 && t < 0.8;
+        const base = isSideFace ? 66 : 92;
+        const mortar = i % 3 === 0 ? -18 : ((i * 11) % 14) - 6;
+        const shade = Math.max(32, Math.min(132, base + mortar));
+        ctx.fillStyle = `rgb(${shade},${shade + 2},${shade + 5})`;
+        ctx.fillRect(sx, midY - wallH / 2, sw, wallH);
+        // Subtle horizontal cobble mortar courses
+        ctx.fillStyle = 'rgba(12,15,22,0.42)';
+        const rows = 5;
+        for (let rr = 1; rr < rows; rr += 1) {
+          const ry = midY - wallH / 2 + (rr * wallH) / rows;
+          ctx.fillRect(sx, ry, sw, 2);
+        }
+      }
+      ctx.restore();
+      roundRect(ctx, rightX, vpY, rightW, vpH, 8);
+      ctx.strokeStyle = '#222936';
+      ctx.lineWidth = 1.5;
       ctx.stroke();
-      ctx.fillStyle = INK;
-      ctx.font = `700 16px ${DISPLAY_FONT}`;
+
+      // 3. Bottom keybind strip
+      ctx.fillStyle = '#64748B';
+      ctx.font = `500 9px ${MONO_FONT}`;
       ctx.textAlign = 'center';
-      ctx.fillText('CLICK TO ENTER LEVEL', vx + vw / 2, vy + vh / 2);
+      ctx.fillText(
+        'WASD Move · ←/→ Rotate · V View · F Fisheye · [ ] Rays · G Render Mode · 1-7 / T Pack · Tab Textures',
+        x + w / 2,
+        y + h - botH / 2,
+      );
       ctx.textAlign = 'left';
       break;
     }
@@ -1566,15 +1673,15 @@ function drawFrontScreenTexture(
   const chipBg = lightText ? 'rgba(255,255,255,0.16)' : 'rgba(17,17,31,0.09)';
   const chipBorder = lightText ? 'rgba(255,255,255,0.38)' : 'rgba(17,17,31,0.28)';
 
-  // ===== LEFT COLUMN: vertically centered stack (NOT pinned to bottom!) =====
-  ctx.font = `700 40px ${DISPLAY_FONT}`;
+  // ===== LEFT COLUMN: vertically centered stack (enlarged bold heading matching ProjectSection.tsx) =====
+  ctx.font = `700 54px ${DISPLAY_FONT}`;
   const titleLines = wrapTextLines(ctx, meta.title, leftW, 3);
   ctx.font = `500 17px ${BODY_FONT}`;
   const pitchLines = wrapTextLines(ctx, meta.shortPitch, leftW, 2);
 
   // Measure stack height to vertically center smoothly inside [contentTop, contentBottom]
   const rowBadgeH = 30;
-  const titleH = titleLines.length * 44;
+  const titleH = titleLines.length * 53;
   const pitchH = pitchLines.length * 23;
   const descBarsH = meta.isMoreBay ? 0 : 42;
   const chipsH = meta.isMoreBay ? 0 : 54;
@@ -1614,15 +1721,15 @@ function drawFrontScreenTexture(
   ctx.fillText(`${meta.version} · ${meta.year}`, padX + 196, y + 14);
   y += rowBadgeH + 16;
 
-  // 2. Bold Space Grotesk title
+  // 2. Bold Space Grotesk title (enlarged to match ProjectSection h2)
   ctx.fillStyle = fg;
   ctx.textBaseline = 'top';
-  ctx.font = `700 40px ${DISPLAY_FONT}`;
+  ctx.font = `700 54px ${DISPLAY_FONT}`;
   titleLines.forEach((line) => {
     ctx.fillText(line, padX, y);
-    y += 44;
+    y += 53;
   });
-  y += 14;
+  y += 12;
 
   // 3. 2-line pitch + 3 muted description bars
   ctx.fillStyle = fg;

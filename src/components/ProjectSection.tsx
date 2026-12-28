@@ -82,24 +82,24 @@ export function ProjectSection({
             )}
           </div>
 
-          <h2 className="mt-4 font-display text-3xl font-bold leading-[1.08] tracking-tight sm:text-4xl lg:min-h-[6.2rem] lg:text-[2.45rem] xl:min-h-[6.8rem] xl:text-[2.75rem]">
+          <h2 className="mt-3 font-display text-4xl font-bold leading-[0.98] tracking-[-0.03em] sm:text-5xl lg:min-h-[10.2rem] lg:text-[3.35rem] xl:min-h-[11.7rem] xl:text-[3.85rem] 2xl:min-h-[13.2rem] 2xl:text-[4.35rem]">
             {project.title}
           </h2>
 
-          <p className="mt-3 text-base font-medium leading-snug lg:min-h-[3.2rem] lg:text-[17px]">
+          <p className="mt-2 text-base font-medium leading-snug lg:min-h-[2.8rem] lg:text-[17px]">
             {project.shortPitch}
           </p>
 
           {isFullProject ? (
-            <p className={`mt-3 text-sm leading-relaxed lg:min-h-[4.2rem] lg:text-[15px] ${mutedClass}`}>
+            <p className={`mt-2 text-sm leading-relaxed lg:min-h-[3.8rem] lg:text-[15px] ${mutedClass}`}>
               {project.description}
             </p>
           ) : (
-            <div className="mt-3 hidden lg:block lg:min-h-[4.2rem]" aria-hidden="true" />
+            <div className="mt-2 hidden lg:block lg:min-h-[3.8rem]" aria-hidden="true" />
           )}
 
           {isFullProject && (
-            <div className="mt-5 flex flex-wrap gap-2">
+            <div className="mt-3.5 flex flex-wrap gap-2">
               {project.stack.map((tech) => (
                 <span
                   key={tech}
@@ -112,7 +112,7 @@ export function ProjectSection({
           )}
 
           {isFullProject && (
-            <div className="mt-6 flex flex-wrap items-center gap-4">
+            <div className="mt-4 flex flex-wrap items-center gap-4">
               <a
                 href={primaryCtaHref}
                 target="_blank"
@@ -138,7 +138,7 @@ export function ProjectSection({
           )}
 
           {isFullProject && project.coldStartNote && (
-            <div className={`mt-5 flex items-start gap-2 rounded-[8px] border px-3.5 py-2.5 font-mono text-[11px] leading-relaxed sm:text-xs ${chipClass}`}>
+            <div className={`mt-3.5 flex items-start gap-2 rounded-[8px] border px-3.5 py-2 font-mono text-[11px] leading-relaxed sm:text-xs ${chipClass}`}>
               <span
                 className="mt-1.5 h-2 w-2 shrink-0 rounded-full border border-[#11111F] bg-[#FFD426]"
                 aria-hidden="true"
