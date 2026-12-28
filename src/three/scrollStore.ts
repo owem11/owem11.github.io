@@ -11,18 +11,20 @@ export interface ScrollState {
   slotProgresses: number[];
   activeSlotIndex: number;
   activeU: number;
+  userEjectedOnHero: boolean;
   selectedJumpIndex: number | null;
-  jumpStartY: number;
-  jumpTargetY: number;
+  jumpStartTime: number;
+  jumpDuration: number;
   jumpSnapFrames: number;
+  onJumpComplete: (() => void) | null;
   cardSpinX: number;
   cardSpinY: number;
   isSpinningCard: boolean;
   slotDomHandles: SlotDomHandle[];
 }
 
-// Proportional weight matching approach (0.60vh) / (approach 0.60vh + pin 0.65vh)
 export const APPROACH_WEIGHT = 0.6 / (0.6 + 0.65); // 0.48
+export const JUMP_DURATION_MS = 1200;
 
 export const scrollState: ScrollState = {
   heroProgress: 0,
@@ -30,10 +32,12 @@ export const scrollState: ScrollState = {
   slotProgresses: [],
   activeSlotIndex: -1,
   activeU: 0,
+  userEjectedOnHero: false,
   selectedJumpIndex: null,
-  jumpStartY: 0,
-  jumpTargetY: 0,
+  jumpStartTime: 0,
+  jumpDuration: JUMP_DURATION_MS,
   jumpSnapFrames: 0,
+  onJumpComplete: null,
   cardSpinX: 0,
   cardSpinY: 0,
   isSpinningCard: false,
@@ -46,9 +50,10 @@ export function resetScrollState(slotCount: number) {
   scrollState.slotProgresses = Array.from({ length: slotCount }, () => 0);
   scrollState.activeSlotIndex = -1;
   scrollState.activeU = 0;
+  scrollState.userEjectedOnHero = false;
   scrollState.selectedJumpIndex = null;
-  scrollState.jumpStartY = 0;
-  scrollState.jumpTargetY = 0;
+  scrollState.jumpStartTime = 0;
+  scrollState.jumpDuration = JUMP_DURATION_MS;
   scrollState.jumpSnapFrames = 0;
   scrollState.cardSpinX = 0;
   scrollState.cardSpinY = 0;
@@ -61,7 +66,7 @@ export function resetScrollState(slotCount: number) {
   }));
 }
 
-export function triggerScrollJumpSnap(frames = 4) {
+export function triggerScrollJumpSnap(frames = 3) {
   scrollState.jumpSnapFrames = Math.max(scrollState.jumpSnapFrames, frames);
 }
 
@@ -89,22 +94,15 @@ export function getSlotUnifiedU(index: number): number {
   return approachP * APPROACH_WEIGHT;
 }
 
-export function getJumpProgress(): number {
-  if (scrollState.selectedJumpIndex === null) return 0;
-  const span = scrollState.jumpTargetY - scrollState.jumpStartY;
-  if (Math.abs(span) < 1) return 1;
-  return clamp01((window.scrollY - scrollState.jumpStartY) / span);
-}
-
 export function resolveActiveUnifiedSlot(): { index: number; u: number } {
   if (scrollState.selectedJumpIndex !== null) {
-    return {
-      index: scrollState.selectedJumpIndex,
-      u: getJumpProgress(),
-    };
+    const t = clamp01(
+      (performance.now() - scrollState.jumpStartTime) /
+        Math.max(100, scrollState.jumpDuration),
+    );
+    return { index: scrollState.selectedJumpIndex, u: t };
   }
 
-  // Prefer any pinned slot currently mid-animation (0 < u < 0.90)
   let bestPinnedIdx = -1;
   let bestPinnedU = -1;
   for (let i = 0; i < scrollState.slotProgresses.length; i += 1) {
@@ -119,7 +117,6 @@ export function resolveActiveUnifiedSlot(): { index: number; u: number } {
     return { index: bestPinnedIdx, u: bestPinnedU };
   }
 
-  // Otherwise pick the approaching slot with the largest u inside (0, 0.90)
   let bestIdx = -1;
   let bestU = -1;
   for (let i = 0; i < scrollState.approachProgresses.length; i += 1) {

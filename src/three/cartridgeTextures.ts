@@ -1318,6 +1318,146 @@ function drawFrontScreenTexture(
     return;
   }
 
+  // For MORE bay, render a dedicated full-width centered bento preview (no left 30% column!)
+  if (meta.isMoreBay) {
+    // Bold pure-white centered heading
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = `800 46px ${DISPLAY_FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('More Projects & Archives', W / 2, 102);
+    ctx.textAlign = 'left';
+
+    // Outer dark #11111F tray (wider, matching max-w-[1720px] & generous gaps)
+    const trayX = 48;
+    const trayY = 148;
+    const trayW = W - 96;
+    const trayH = H - 178;
+    ctx.fillStyle = INK;
+    roundRect(ctx, trayX, trayY, trayW, trayH, 16);
+    ctx.fill();
+
+    // Helper for full-width gold PCB teeth strip matching MoreBay.tsx
+    const drawFullWidthGoldPins = (px: number, py: number, pw: number, ph: number) => {
+      ctx.fillStyle = '#1A1A2C';
+      ctx.fillRect(px, py, pw, ph);
+      const pitch = 20;
+      const toothW = 11;
+      for (let gx = px + 9; gx < px + pw - toothW + 2; gx += pitch) {
+        ctx.fillStyle = '#E5B84B';
+        ctx.fillRect(gx, py, Math.min(toothW, px + pw - gx), ph);
+      }
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(px + pw, py);
+      ctx.stroke();
+    };
+
+    const trayPad = 24;
+    const gap = 22;
+
+    // Top wide #38BDF8 typing-master mini-cartridge
+    const topX = trayX + trayPad;
+    const topY = trayY + trayPad;
+    const topW = trayW - trayPad * 2;
+    const topH = 262;
+    ctx.fillStyle = '#38BDF8';
+    roundRect(ctx, topX, topY, topW, topH, 10);
+    ctx.fill();
+    // Top spine bar
+    ctx.fillStyle = 'rgba(17,17,31,0.12)';
+    ctx.fillRect(topX, topY, topW, 24);
+    ctx.fillStyle = INK;
+    roundRect(ctx, topX + 20, topY + 5, 62, 14, 3);
+    ctx.fill();
+    ctx.fillStyle = '#FFD426';
+    ctx.font = `700 9px ${MONO_FONT}`;
+    ctx.fillText('MORE-01', topX + 30, topY + 12);
+    // Tiny FLIP badge on spine right
+    ctx.fillStyle = '#FFFFFF';
+    roundRect(ctx, topX + topW - 68, topY + 5, 46, 14, 3);
+    ctx.fill();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = INK;
+    ctx.font = `700 8px ${MONO_FONT}`;
+    ctx.textAlign = 'center';
+    ctx.fillText('FLIP', topX + topW - 45, topY + 12);
+    ctx.textAlign = 'left';
+
+    // Left white/dark typing screen
+    ctx.fillStyle = '#141422';
+    roundRect(ctx, topX + 24, topY + 38, topW * 0.56, 186, 8);
+    ctx.fill();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.fillStyle = '#E5A00D';
+    roundRect(ctx, topX + 40, topY + 54, topW * 0.56 - 32, 30, 6);
+    ctx.fill();
+    ctx.fillStyle = INK;
+    ctx.font = `700 13px ${MONO_FONT}`;
+    ctx.fillText('15s / 30s · LIVE WPM · ACC%', topX + 56, topY + 69);
+    ctx.fillStyle = '#F4F1EA';
+    ctx.font = `600 22px ${MONO_FONT}`;
+    ctx.fillText('code. plug in. run_', topX + 44, topY + 136);
+    // Right text lines
+    const rtx = topX + topW * 0.61;
+    ctx.fillStyle = INK;
+    ctx.font = `700 32px ${DISPLAY_FONT}`;
+    ctx.fillText('typing-master', rtx, topY + 86);
+    ctx.fillStyle = 'rgba(17,17,31,0.65)';
+    roundRect(ctx, rtx, topY + 118, topW * 0.32, 10, 4);
+    ctx.fill();
+    roundRect(ctx, rtx, topY + 138, topW * 0.25, 10, 4);
+    ctx.fill();
+    // Bottom full-width gold PCB pins strip
+    drawFullWidthGoldPins(topX, topY + topH - 14, topW, 14);
+
+    // Bottom row: 4 colorful mini-cartridge cards with wider gaps & full-width gold pins
+    const bColors = ['#F4C95D', '#C4B5FD', '#6EE7B7', '#FDA4AF'];
+    const bNames = ['Pygame-II', 'MinorProject', 'GDSC GBU', 'DXB Decor'];
+    const cardW = (topW - gap * 3) / 4;
+    const cardY = topY + topH + gap;
+    const cardH = trayY + trayH - trayPad - cardY;
+
+    bColors.forEach((col, idx) => {
+      const cx = topX + idx * (cardW + gap);
+      ctx.fillStyle = col;
+      roundRect(ctx, cx, cardY, cardW, cardH, 10);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(17,17,31,0.12)';
+      ctx.fillRect(cx, cardY, cardW, 20);
+      // Tiny FLIP badge on spine right
+      ctx.fillStyle = '#FFFFFF';
+      roundRect(ctx, cx + cardW - 50, cardY + 4, 34, 12, 3);
+      ctx.fill();
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      // White illustration screen
+      ctx.fillStyle = '#FFFFFF';
+      roundRect(ctx, cx + 14, cardY + 32, cardW - 28, cardH * 0.44, 6);
+      ctx.fill();
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      // Title + tiny bars
+      ctx.fillStyle = INK;
+      ctx.font = `700 18px ${DISPLAY_FONT}`;
+      ctx.fillText(bNames[idx], cx + 16, cardY + cardH * 0.44 + 56);
+      ctx.fillStyle = 'rgba(17,17,31,0.35)';
+      roundRect(ctx, cx + 16, cardY + cardH * 0.44 + 78, cardW * 0.68, 7, 3.5);
+      ctx.fill();
+      // Full-width gold PCB pins strip at bottom
+      drawFullWidthGoldPins(cx, cardY + cardH - 12, cardW, 12);
+    });
+    return;
+  }
+
   // Shared ProjectSection.tsx max-w-[1560px] grid layout helper
   const vwRef = lastRefWidth;
   const padX = Math.max(0.035, (1 - Math.min(1, 1560 / vwRef)) / 2 + 0.025) * W;

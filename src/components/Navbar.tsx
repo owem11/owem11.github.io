@@ -31,6 +31,11 @@ export function Navbar() {
     },
   ];
 
+  const getLedClass = (isActive: boolean): string =>
+    isActive
+      ? 'bg-[#22C55E] shadow-[0_0_7px_#22C55E]'
+      : 'bg-[#1E293B]/65';
+
   return (
     <header
       className="fixed top-0 left-0 right-0 z-50 h-[68px] border-b-2 border-[#11111F] bg-[#11111F] text-[#F4F1EA]"
@@ -49,7 +54,7 @@ export function Navbar() {
           </span>
         </button>
 
-        {/* Center: Mini Cartridge Deck (uniform across all 6 slots) */}
+        {/* Center: Mini Cartridge Deck (2-state LED: Green active, Dark inactive) */}
         <nav
           aria-label="Project cartridge deck"
           className="hidden md:flex items-end"
@@ -74,7 +79,6 @@ export function Navbar() {
                     color: slot.textColor,
                   }}
                 >
-                  {/* Top hardware notch strip + green LED dot */}
                   <span
                     className="flex w-full items-center justify-between pt-0.5"
                     aria-hidden="true"
@@ -85,11 +89,7 @@ export function Navbar() {
                       }`}
                     />
                     <span
-                      className={`h-[7px] w-[7px] rounded-full border border-[#11111F] transition-all duration-200 ${
-                        isActive
-                          ? 'bg-[#22C55E] shadow-[0_0_7px_#22C55E]'
-                          : 'bg-[#1E293B]/65'
-                      }`}
+                      className={`h-[7px] w-[7px] rounded-full border border-[#11111F] transition-all duration-200 ${getLedClass(isActive)}`}
                     />
                   </span>
 
@@ -100,12 +100,12 @@ export function Navbar() {
           </div>
         </nav>
 
-        {/* Right: Contact Button */}
+        {/* Right: Flat crisp CONTACT button */}
         <div className="flex shrink-0 items-center">
           <button
             type="button"
             onClick={() => scrollToSection('contact')}
-            className="inline-flex h-9 items-center justify-center rounded-[8px] border-2 border-[#11111F] bg-[#FFD426] px-4 font-display text-xs font-bold uppercase tracking-wider text-[#11111F] shadow-[2px_2px_0_#F4F1EA] transition-transform duration-150 hover:-translate-y-0.5 active:translate-y-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F4F1EA] cursor-pointer"
+            className="inline-flex h-9 items-center justify-center rounded-[8px] bg-[#FFD426] px-4 font-display text-xs font-bold uppercase tracking-wider text-[#11111F] transition-colors duration-150 hover:bg-[#f2c414] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F4F1EA] cursor-pointer"
           >
             Contact
           </button>
@@ -131,9 +131,7 @@ export function Navbar() {
               }}
             >
               <span
-                className={`h-[6px] w-[6px] rounded-full border border-[#11111F] ${
-                  isActive ? 'bg-[#22C55E] shadow-[0_0_6px_#22C55E]' : 'bg-[#1E293B]/65'
-                }`}
+                className={`h-[6px] w-[6px] rounded-full border border-[#11111F] ${getLedClass(isActive)}`}
                 aria-hidden="true"
               />
               {slot.label}

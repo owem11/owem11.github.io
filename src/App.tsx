@@ -2,23 +2,22 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
-import { Check, Copy, Github, Mail } from 'lucide-react';
 import { Navbar } from './components/Navbar';
 import { HeroOverlay } from './components/HeroOverlay';
 import { ProjectSection } from './components/ProjectSection';
+import { Footer } from './components/Footer';
+import { SimulatorHost } from './simulators';
 import { StageCanvas } from './three/StageCanvas';
 import { refreshScreenTexturesIfNeeded } from './three/cartridgeTextures';
 import {
+  JUMP_DURATION_MS,
   applySlotDomHidden,
   applySlotDomSettled,
-  getJumpProgress,
-  getSlotUnifiedU,
   resetScrollState,
   scrollState,
   triggerScrollJumpSnap,
 } from './three/scrollStore';
 import { PortfolioProvider, usePortfolio } from './context/PortfolioContext';
-import { profile } from './data/profile';
 import { MORE_CARTRIDGE_META, getFeaturedProjects } from './data/projects';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -27,14 +26,19 @@ function PortfolioShell() {
   const {
     activeSectionId,
     setActiveSectionId,
+    isDocked,
+    setIsDocked,
     setIsStageVisible,
     registerScrollHandler,
   } = usePortfolio();
 
-  const [copiedEmail, setCopiedEmail] = useState(false);
+  const [, setHydrated] = useState(0);
   const lenisRef = useRef<Lenis | null>(null);
   const stageVisibleRef = useRef(true);
   const activeIdRef = useRef('hero');
+  const isDockedRef = useRef(isDocked);
+  isDockedRef.current = isDocked;
+
   const wrapRefs = useRef<Array<HTMLDivElement | null>>([]);
   const clipRefs = useRef<Array<HTMLDivElement | null>>([]);
   const scaleRefs = useRef<Array<HTMLDivElement | null>>([]);
@@ -73,9 +77,23 @@ function PortfolioShell() {
     }
   };
 
+  const syncDockedState = useRef((nextDocked: boolean) => {
+    if (isDockedRef.current !== nextDocked) {
+      isDockedRef.current = nextDocked;
+      setIsDocked(nextDocked);
+    }
+  });
+  syncDockedState.current = (nextDocked: boolean) => {
+    if (isDockedRef.current !== nextDocked) {
+      isDockedRef.current = nextDocked;
+      setIsDocked(nextDocked);
+    }
+  };
+
   useEffect(() => {
     resetScrollState(deckSlots.length);
     syncStageVisibility.current(true);
+    setHydrated((v) => v + 1);
 
     deckSlots.forEach((slot, i) => {
       scrollState.slotDomHandles[i] = {
@@ -93,25 +111,19 @@ function PortfolioShell() {
     });
     lenisRef.current = lenis;
 
+    const getUnifiedU = (index: number): number => {
+      const slotP = Math.max(0, Math.min(1, scrollState.slotProgresses[index] ?? 0));
+      if (slotP > 0) return 0.48 + slotP * 0.52;
+      const appP = Math.max(0, Math.min(1, scrollState.approachProgresses[index] ?? 0));
+      return appP * 0.48;
+    };
+
     const syncAllFromTriggers = () => {
+      // Strictly ignore ALL ScrollTrigger sync while a direct jump sequence is active
+      if (scrollState.selectedJumpIndex !== null) return;
+
       const vh = window.innerHeight || 1;
       const scrollY = window.scrollY;
-      const jumpIdx = scrollState.selectedJumpIndex;
-
-      if (jumpIdx !== null) {
-        const jt = getJumpProgress();
-        deckSlots.forEach((_, idx) => {
-          const handle = scrollState.slotDomHandles[idx];
-          if (idx !== jumpIdx || jt < 0.5) {
-            applySlotDomHidden(handle);
-          } else if (jt >= 0.9) {
-            applySlotDomSettled(handle);
-          }
-        });
-        syncActiveSectionId.current(deckSlots[jumpIdx].id);
-        syncStageVisibility.current(true);
-        return;
-      }
 
       let anyAnimating = false;
       let anyGapVisible = false;
@@ -127,21 +139,19 @@ function PortfolioShell() {
         scrollState.approachProgresses[i] = aTrig ? aTrig.progress : 0;
         scrollState.slotProgresses[i] = pTrig ? pTrig.progress : 0;
 
-        const u = getSlotUnifiedU(i);
+        const u = getUnifiedU(i);
         const handle = scrollState.slotDomHandles[i];
 
         if (u > 0 && u < 0.92) {
           anyAnimating = true;
         }
 
-        // Enforce outer bounds (0.50 <= u < 0.90 is owned imperatively by SceneController)
         if (u < 0.5) {
           applySlotDomHidden(handle);
         } else if (u >= 0.9) {
           applySlotDomSettled(handle);
         }
 
-        // Check exit gap between previous opaque section and this wrapper
         const wrapEl = wrapRefs.current[i];
         if (wrapEl && i > 0) {
           const prevWrap = wrapRefs.current[i - 1];
@@ -155,6 +165,18 @@ function PortfolioShell() {
         if (u >= 0.3) {
           chosenActive = deckSlots[i].id;
         }
+      }
+
+      // Scroll-to-dock sync (ref-guarded discrete state update only!)
+      if (scrollState.heroProgress > 0.12 && scrollState.userEjectedOnHero) {
+        scrollState.userEjectedOnHero = false;
+      }
+      if (
+        !scrollState.userEjectedOnHero &&
+        (scrollState.heroProgress > 0.06 || scrollState.activeU > 0) &&
+        !isDockedRef.current
+      ) {
+        syncDockedState.current(true);
       }
 
       const contactEl = document.getElementById('contact');
@@ -175,28 +197,37 @@ function PortfolioShell() {
       syncStageVisibility.current(stageNeeded);
     };
 
-    const clearJumpState = () => {
+    const finishJump = (pauseStage: boolean) => {
+      scrollState.selectedJumpIndex = null;
+      lenis.start();
+      ScrollTrigger.update();
+      syncAllFromTriggers();
+      if (pauseStage) {
+        syncStageVisibility.current(false);
+      }
+    };
+
+    scrollState.onJumpComplete = () => finishJump(true);
+
+    const cancelJump = () => {
       if (scrollState.selectedJumpIndex !== null) {
-        scrollState.selectedJumpIndex = null;
-        syncAllFromTriggers();
+        finishJump(false);
       }
     };
 
     const onKeyInterrupt = (e: KeyboardEvent) => {
       if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End', ' '].includes(e.key)) {
-        clearJumpState();
+        cancelJump();
       }
     };
 
-    window.addEventListener('wheel', clearJumpState, { passive: true });
-    window.addEventListener('touchstart', clearJumpState, { passive: true });
+    window.addEventListener('wheel', cancelJump, { passive: true });
+    window.addEventListener('touchstart', cancelJump, { passive: true });
     window.addEventListener('keydown', onKeyInterrupt);
 
     const onLenisScroll = () => {
+      if (scrollState.selectedJumpIndex !== null) return;
       ScrollTrigger.update();
-      if (scrollState.selectedJumpIndex !== null) {
-        syncAllFromTriggers();
-      }
     };
     lenis.on('scroll', onLenisScroll);
 
@@ -207,20 +238,18 @@ function PortfolioShell() {
     gsap.ticker.lagSmoothing(0);
 
     registerScrollHandler((sectionId: string) => {
-      triggerScrollJumpSnap(4);
-
       if (sectionId === 'hero') {
-        scrollState.selectedJumpIndex = null;
+        cancelJump();
         syncStageVisibility.current(true);
         lenis.scrollTo(0, {
-          duration: 0.7,
+          duration: 0.6,
           onComplete: syncAllFromTriggers,
         });
         return;
       }
 
       if (sectionId === 'contact') {
-        scrollState.selectedJumpIndex = null;
+        cancelJump();
         const contactEl = document.getElementById('contact');
         if (contactEl) {
           lenis.scrollTo(contactEl, {
@@ -235,26 +264,40 @@ function PortfolioShell() {
       const slotIdx = deckSlots.findIndex((s) => s.id === sectionId);
       const targetTrig = slotIdx >= 0 ? pinTriggersRef.current[slotIdx] : null;
       if (slotIdx >= 0 && targetTrig) {
-        const targetY = Math.max(0, targetTrig.end - 2);
-        const startY = window.scrollY;
-        if (Math.abs(targetY - startY) < 4) {
-          scrollState.selectedJumpIndex = null;
-          syncAllFromTriggers();
+        const targetY = Math.round(targetTrig.end - 4);
+
+        // No-op / gentle scroll if already active and settled at this section
+        if (activeIdRef.current === sectionId && Math.abs(window.scrollY - targetY) < 40) {
           return;
         }
-        scrollState.selectedJumpIndex = slotIdx;
-        scrollState.jumpStartY = startY;
-        scrollState.jumpTargetY = targetY;
-        syncStageVisibility.current(true);
-        syncAllFromTriggers();
+        if (activeIdRef.current === sectionId && sectionId === 'more') {
+          lenis.scrollTo(targetY, { duration: 0.45 });
+          return;
+        }
 
-        lenis.scrollTo(targetY, {
-          duration: 0.7,
-          onComplete: () => {
-            scrollState.selectedJumpIndex = null;
-            syncAllFromTriggers();
-          },
+        // 1. Synchronously hide EVERY slot overlay so pure #F4F1EA 3D deck is visible frame 1
+        deckSlots.forEach((_, idx) => {
+          applySlotDomHidden(scrollState.slotDomHandles[idx]);
         });
+
+        // 2. Isolate jump state & start 1200ms timer
+        scrollState.userEjectedOnHero = false;
+        scrollState.selectedJumpIndex = slotIdx;
+        scrollState.jumpStartTime = performance.now();
+        scrollState.jumpDuration = JUMP_DURATION_MS;
+        scrollState.cardSpinX = 0;
+        scrollState.cardSpinY = 0;
+        triggerScrollJumpSnap(3);
+
+        syncDockedState.current(true);
+        syncActiveSectionId.current(sectionId);
+        syncStageVisibility.current(true);
+
+        // 3. Stop Lenis & teleport scroll position behind hidden overlay
+        lenis.stop();
+        lenis.scrollTo(targetY, { immediate: true, force: true });
+        window.scrollTo(0, targetY);
+        ScrollTrigger.update();
       }
     });
 
@@ -266,6 +309,7 @@ function PortfolioShell() {
           start: 'top top',
           end: 'bottom top',
           onUpdate: (self) => {
+            if (scrollState.selectedJumpIndex !== null) return;
             scrollState.heroProgress = self.progress;
             syncAllFromTriggers();
           },
@@ -276,23 +320,34 @@ function PortfolioShell() {
         const wrapEl = wrapRefs.current[i];
         if (!wrapEl) return;
 
-        // 1. Non-pinned Approach Trigger: starts lifting as previous section leaves 40%
         const approachTrig = ScrollTrigger.create({
           trigger: wrapEl,
           start: 'top 60%',
           end: 'top top',
           onUpdate: (self) => {
+            if (scrollState.selectedJumpIndex !== null) return;
             scrollState.approachProgresses[i] = self.progress;
             syncAllFromTriggers();
           },
-          onEnter: () => syncAllFromTriggers(),
-          onLeave: () => syncAllFromTriggers(),
-          onEnterBack: () => syncAllFromTriggers(),
-          onLeaveBack: () => syncAllFromTriggers(),
+          onEnter: () => {
+            if (scrollState.selectedJumpIndex !== null) return;
+            syncAllFromTriggers();
+          },
+          onLeave: () => {
+            if (scrollState.selectedJumpIndex !== null) return;
+            syncAllFromTriggers();
+          },
+          onEnterBack: () => {
+            if (scrollState.selectedJumpIndex !== null) return;
+            syncAllFromTriggers();
+          },
+          onLeaveBack: () => {
+            if (scrollState.selectedJumpIndex !== null) return;
+            syncAllFromTriggers();
+          },
         });
         approachTriggersRef.current[i] = approachTrig;
 
-        // 2. Pinned Trigger (0.65 * vh) — continuous curve, hard flat-lock, zero hold plateau
         const pinTrig = ScrollTrigger.create({
           trigger: wrapEl,
           start: 'top top',
@@ -301,13 +356,26 @@ function PortfolioShell() {
           pinSpacing: true,
           anticipatePin: 1,
           onUpdate: (self) => {
+            if (scrollState.selectedJumpIndex !== null) return;
             scrollState.slotProgresses[i] = self.progress;
             syncAllFromTriggers();
           },
-          onEnter: () => syncAllFromTriggers(),
-          onLeave: () => syncAllFromTriggers(),
-          onEnterBack: () => syncAllFromTriggers(),
-          onLeaveBack: () => syncAllFromTriggers(),
+          onEnter: () => {
+            if (scrollState.selectedJumpIndex !== null) return;
+            syncAllFromTriggers();
+          },
+          onLeave: () => {
+            if (scrollState.selectedJumpIndex !== null) return;
+            syncAllFromTriggers();
+          },
+          onEnterBack: () => {
+            if (scrollState.selectedJumpIndex !== null) return;
+            syncAllFromTriggers();
+          },
+          onLeaveBack: () => {
+            if (scrollState.selectedJumpIndex !== null) return;
+            syncAllFromTriggers();
+          },
         });
         pinTriggersRef.current[i] = pinTrig;
       });
@@ -319,7 +387,9 @@ function PortfolioShell() {
       resizeTimer = window.setTimeout(() => {
         refreshScreenTexturesIfNeeded(window.innerWidth);
         ScrollTrigger.refresh();
-        syncAllFromTriggers();
+        if (scrollState.selectedJumpIndex === null) {
+          syncAllFromTriggers();
+        }
       }, 150);
     };
     window.addEventListener('resize', handleResize);
@@ -328,10 +398,11 @@ function PortfolioShell() {
     syncAllFromTriggers();
 
     return () => {
+      scrollState.onJumpComplete = null;
       window.clearTimeout(resizeTimer);
       window.removeEventListener('resize', handleResize);
-      window.removeEventListener('wheel', clearJumpState);
-      window.removeEventListener('touchstart', clearJumpState);
+      window.removeEventListener('wheel', cancelJump);
+      window.removeEventListener('touchstart', cancelJump);
       window.removeEventListener('keydown', onKeyInterrupt);
       registerScrollHandler(null);
       pinTriggersRef.current = [];
@@ -344,16 +415,6 @@ function PortfolioShell() {
     };
   }, [deckSlots, registerScrollHandler]);
 
-  const handleCopyEmail = async () => {
-    try {
-      await navigator.clipboard.writeText(profile.email);
-      setCopiedEmail(true);
-      window.setTimeout(() => setCopiedEmail(false), 1800);
-    } catch {
-      setCopiedEmail(false);
-    }
-  };
-
   return (
     <div className="min-h-screen overflow-x-clip bg-[#F4F1EA] text-[#11111F]">
       <StageCanvas />
@@ -362,7 +423,6 @@ function PortfolioShell() {
       <main className="pointer-events-none relative z-10">
         <HeroOverlay />
 
-        {/* Pinned slots: wrapRef -> clipRef -> scaleRef -> ProjectSection */}
         {deckSlots.map((slot, index) => {
           const isMoreBay = slot.id === MORE_CARTRIDGE_META.id;
           const isSimActive = activeSectionId === slot.id;
@@ -388,12 +448,21 @@ function PortfolioShell() {
                   className="w-full"
                 >
                   {isMoreBay ? (
-                    <ProjectSection
-                      project={MORE_CARTRIDGE_META}
-                      index={index}
-                      isActive={isSimActive}
-                      slotLabel="OVERFLOW BOX"
-                    />
+                    <section
+                      id="more"
+                      className="relative z-10 min-h-full min-h-screen w-full bg-[#38BDF8] px-3 pt-24 pb-16 text-[#11111F] sm:px-5 lg:px-7"
+                    >
+                      <div className="mx-auto w-full max-w-[1720px]">
+                        <h2 className="mb-8 text-center font-display text-4xl font-extrabold tracking-tight text-white sm:mb-10 sm:text-5xl sm:font-black lg:text-6xl">
+                          More Projects &amp; Archives
+                        </h2>
+                        <SimulatorHost
+                          simKey="more"
+                          isActive={isSimActive}
+                          accentColor={MORE_CARTRIDGE_META.color}
+                        />
+                      </div>
+                    </section>
                   ) : (
                     <ProjectSection
                       project={slot}
@@ -408,61 +477,7 @@ function PortfolioShell() {
         })}
       </main>
 
-      {/* Footer / Contact */}
-      <footer
-        id="contact"
-        className="pointer-events-auto relative z-10 scroll-mt-0 border-t-2 border-[#11111F] bg-[#11111F] py-16 text-[#F4F1EA]"
-      >
-        <div className="mx-auto flex max-w-[1440px] flex-col items-start justify-between gap-8 px-6 md:flex-row md:items-center">
-          <div>
-            <p className="font-mono text-xs font-semibold uppercase tracking-widest text-[#FFD426]">
-              Ready to plug in
-            </p>
-            <h2 className="mt-2 font-display text-3xl font-bold tracking-tight sm:text-4xl">
-              Let&apos;s build something sharp.
-            </h2>
-            <p className="mt-2 max-w-md text-sm text-[#F4F1EA]/70">
-              {profile.name} · {profile.role} · {profile.location}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={handleCopyEmail}
-              className="inline-flex items-center gap-2 rounded-[8px] border-2 border-[#F4F1EA] bg-[#FFD426] px-4 py-2.5 font-mono text-xs font-bold text-[#11111F] transition-transform hover:-translate-y-0.5 cursor-pointer"
-            >
-              {copiedEmail ? (
-                <>
-                  <Check className="h-3.5 w-3.5" />
-                  Email Copied
-                </>
-              ) : (
-                <>
-                  <Copy className="h-3.5 w-3.5" />
-                  Copy Email
-                </>
-              )}
-            </button>
-            <a
-              href={`mailto:${profile.email}`}
-              className="inline-flex items-center gap-2 rounded-[8px] border-2 border-[#353554] bg-[#1A1A2E] px-4 py-2.5 font-mono text-xs font-bold text-[#F4F1EA] hover:border-[#F4F1EA]"
-            >
-              <Mail className="h-3.5 w-3.5" />
-              Email
-            </a>
-            <a
-              href={profile.links.github}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-2 rounded-[8px] border-2 border-[#353554] bg-[#1A1A2E] px-4 py-2.5 font-mono text-xs font-bold text-[#F4F1EA] hover:border-[#F4F1EA]"
-            >
-              <Github className="h-3.5 w-3.5" />
-              GitHub
-            </a>
-          </div>
-        </div>
-      </footer>
+      <Footer />
     </div>
   );
 }

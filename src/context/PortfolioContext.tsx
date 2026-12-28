@@ -34,12 +34,12 @@ export function PortfolioProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const scrollToSection = useCallback((id: string) => {
-    setActiveSectionId(id);
     if (scrollHandlerRef.current) {
       scrollHandlerRef.current(id);
       return;
     }
 
+    setActiveSectionId(id);
     if (id === 'hero') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;

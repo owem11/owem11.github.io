@@ -102,7 +102,7 @@ export function CartridgeDeck({ bridgeRef }: CartridgeDeckProps) {
     if (!chassis) return;
     const dt = Math.min(rawDelta, 0.05);
 
-    const effectiveDocked = isDocked || scrollState.heroProgress > 0.04;
+    const effectiveDocked = isDocked || scrollState.activeU > 0.01;
     if (!prevEffectiveDockedRef.current && effectiveDocked) {
       recoilVelRef.current = -0.95;
     }

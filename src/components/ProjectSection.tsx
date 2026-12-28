@@ -64,11 +64,11 @@ export function ProjectSection({
         color: project.textColor,
       }}
     >
-      {/* Widened, bold layout matching the 3D cartridge front thumbnail weight */}
-      <div className="mx-auto grid w-full max-w-[1560px] grid-cols-1 items-center gap-6 px-5 sm:px-8 lg:grid-cols-[minmax(300px,30%)_1fr] lg:gap-8 lg:px-10 xl:gap-10">
-        {/* Left ~30%: Pitch, Metadata & Actions */}
-        <div className="flex flex-col">
-          <div className="flex flex-wrap items-center gap-2 font-mono text-xs font-bold uppercase tracking-wider">
+      {/* Keep exact outer container width/split/padding; items-start locks both columns to identical top Y */}
+      <div className="mx-auto grid w-full max-w-[1560px] grid-cols-1 items-start gap-6 px-5 sm:px-8 lg:grid-cols-[minmax(300px,30%)_1fr] lg:gap-8 lg:px-10 xl:gap-10">
+        {/* Left ~30%: Uniform top-left baseline across every rig */}
+        <div className="flex flex-col pt-1">
+          <div className="flex min-h-[28px] flex-wrap items-center gap-2 font-mono text-xs font-bold uppercase tracking-wider">
             <span className="rounded-[6px] border-2 border-[#11111F] bg-[#FFFFFF] px-2.5 py-0.5 text-[#11111F] brutal-shadow-sm">
               {project.serial}
             </span>
@@ -82,18 +82,20 @@ export function ProjectSection({
             )}
           </div>
 
-          <h2 className="mt-4 font-display text-3xl font-bold leading-[1.05] tracking-tight sm:text-4xl lg:text-[2.75rem] xl:text-5xl 2xl:text-[3.4rem]">
+          <h2 className="mt-4 font-display text-3xl font-bold leading-[1.08] tracking-tight sm:text-4xl lg:min-h-[6.2rem] lg:text-[2.45rem] xl:min-h-[6.8rem] xl:text-[2.75rem]">
             {project.title}
           </h2>
 
-          <p className="mt-3 text-base font-medium leading-snug sm:text-lg lg:text-xl">
+          <p className="mt-3 text-base font-medium leading-snug lg:min-h-[3.2rem] lg:text-[17px]">
             {project.shortPitch}
           </p>
 
-          {isFullProject && (
-            <p className={`mt-3 text-sm leading-relaxed lg:text-[15px] ${mutedClass}`}>
+          {isFullProject ? (
+            <p className={`mt-3 text-sm leading-relaxed lg:min-h-[4.2rem] lg:text-[15px] ${mutedClass}`}>
               {project.description}
             </p>
+          ) : (
+            <div className="mt-3 hidden lg:block lg:min-h-[4.2rem]" aria-hidden="true" />
           )}
 
           {isFullProject && (
@@ -146,16 +148,16 @@ export function ProjectSection({
           )}
         </div>
 
-        {/* Right ~70%: Taller, bolder Interactive Simulator Frame */}
-        <div className="flex w-full flex-col overflow-hidden rounded-[14px] border-2 border-[#11111F] bg-[#FFFFFF] text-[#11111F] brutal-shadow-lg">
+        {/* Right ~70%: Solid black top bar + pure white body wrapper */}
+        <div className="flex w-full flex-col overflow-hidden rounded-[14px] border-2 border-[#11111F] bg-white text-[#11111F] brutal-shadow-lg">
           {/* Top Utility Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#11111F] bg-[#11111F] px-4 py-2.5 text-[#F4F1EA]">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#11111F] bg-[#11111F] px-4 py-2.5 text-white">
             <div className="flex min-w-0 items-center gap-2 font-mono text-xs font-semibold">
               <Terminal className="h-3.5 w-3.5 shrink-0 text-[#FFD426]" />
               <span className="truncate">{resolvedBarTitle}</span>
             </div>
             <div className="flex shrink-0 items-center gap-2.5 font-mono text-[10px] font-bold uppercase tracking-wider">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-2 py-0.5 text-[#F4F1EA]/85">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-2 py-0.5 text-white/90">
                 <span
                   className={`h-1.5 w-1.5 rounded-full ${
                     isActive ? 'bg-[#00E676]' : 'bg-[#FFD426]/70'
@@ -171,8 +173,8 @@ export function ProjectSection({
             </div>
           </div>
 
-          {/* Simulator Viewport Body */}
-          <div className="flex min-h-[480px] flex-1 flex-col lg:min-h-[min(74vh,680px)]">
+          {/* Pure white simulator content area wrapper */}
+          <div className="flex min-h-[480px] flex-1 flex-col bg-white lg:min-h-[min(74vh,680px)]">
             {children ??
               (simRegistered ? (
                 <SimulatorHost

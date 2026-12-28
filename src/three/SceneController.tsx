@@ -250,12 +250,12 @@ export function SceneController({
     const bridge = bridgeRef.current;
     const s = scratch.current;
 
+    const isJump = scrollState.selectedJumpIndex !== null;
     const { index: activeIdx, u } = resolveActiveUnifiedSlot();
     scrollState.activeSlotIndex = activeIdx;
     scrollState.activeU = u;
     bridge.ownedIndex = activeIdx;
 
-    const isJump = scrollState.selectedJumpIndex !== null;
     if (scrollState.jumpSnapFrames > 0) {
       scrollState.jumpSnapFrames -= 1;
     }
@@ -394,8 +394,21 @@ export function SceneController({
       return;
     }
 
-    if (u >= 0.9) {
+    if (u >= 0.9 && !isJump) {
       applySlotDomSettled(domHandle);
+      return;
+    }
+
+    // Complete ScrollTrigger-isolated 1200ms jump cleanly at t >= 0.92
+    if (isJump && u >= 0.92) {
+      applySlotDomSettled(domHandle);
+      bridge.ownedIndex = -1;
+      scrollState.selectedJumpIndex = null;
+      scrollState.activeSlotIndex = -1;
+      scrollState.activeU = 1;
+      if (scrollState.onJumpComplete) {
+        scrollState.onJumpComplete();
+      }
       return;
     }
 
@@ -440,41 +453,84 @@ export function SceneController({
       Math.max(frustumW / FRONT_SCREEN_WIDTH, frustumH / FRONT_SCREEN_HEIGHT) *
       EXPAND_OVERSCAN;
 
-    // Rotation: slerp deck -> camera.quaternion across u = 0.04 -> 0.40, then HARD FLAT-LOCK
-    if (u < 0.4) {
-      const rotT = smoothstep(0.04, 0.4, u);
-      s.targetWorldQuatNoSpin.slerpQuaternions(s.deckSlotWorldQuat, persp.quaternion, rotT);
-    } else {
-      s.targetWorldQuatNoSpin.copy(persp.quaternion);
-    }
-
-    if (inCardSpinRange) {
-      s.spinEuler.set(scrollState.cardSpinX, scrollState.cardSpinY, 0, 'YXZ');
-      s.spinQuat.setFromEuler(s.spinEuler);
-      s.targetWorldQuat.copy(s.targetWorldQuatNoSpin).multiply(s.spinQuat);
-    } else {
-      s.targetWorldQuat.copy(s.targetWorldQuatNoSpin);
-    }
-
-    // Two continuous C1-smooth halves meeting at u = 0.48 (zero flat hold plateau!)
+    // Rotation & Continuous Position/Scale/Pivot
     let scaleVal = 1;
     let pivotY = 0;
     let pivotZ = 0;
+    let allowOverlay = false;
+    let domOpacity = 0;
 
-    if (u <= 0.48) {
-      const a = clamp01(u / 0.48);
-      s.targetCenterWorld.lerpVectors(s.deckWorldPos, s.inspectCenterWorld, a);
-      s.targetCenterWorld.y += Math.sin(a * Math.PI) * CLEARANCE_ARC_HEIGHT;
-      scaleVal = THREE.MathUtils.lerp(1, inspectScale, a);
-      pivotY = THREE.MathUtils.lerp(0, CARTRIDGE_CENTER_Y, a);
-      pivotZ = 0;
+    if (isJump) {
+      // ScrollTrigger-isolated 1200ms jump: ignore approachProgresses & slotProgresses completely!
+      if (u <= 0.16) {
+        // 0.00 -> 0.16: Slot Origin Cue (+0.28 nudge so user spots exact slot)
+        const cueT = u / 0.16;
+        s.targetCenterWorld.copy(s.deckWorldPos);
+        s.targetCenterWorld.y += Math.sin(cueT * Math.PI) * 0.28;
+        s.targetWorldQuat.copy(s.deckSlotWorldQuat);
+        scaleVal = 1;
+        pivotY = 0;
+        pivotZ = 0;
+        allowOverlay = false;
+      } else if (u <= 0.5) {
+        // 0.16 -> 0.50: Lift (+Y clearance arc) to centered Phase 6F inspect pose, flat by t = 0.44
+        const lt = smoothstep(0.16, 0.5, u);
+        s.targetCenterWorld.lerpVectors(s.deckWorldPos, s.inspectCenterWorld, lt);
+        s.targetCenterWorld.y += Math.sin(lt * Math.PI) * 0.95;
+        s.targetWorldQuat.slerpQuaternions(
+          s.deckSlotWorldQuat,
+          persp.quaternion,
+          smoothstep(0.18, 0.44, u),
+        );
+        scaleVal = THREE.MathUtils.lerp(1, inspectScale, lt);
+        pivotY = THREE.MathUtils.lerp(0, CARTRIDGE_CENTER_Y, lt);
+        pivotZ = 0;
+        allowOverlay = false;
+      } else {
+        // 0.50 -> 0.92: Expand with pixel-locked DOM projection (fade 0.52 -> 0.58)
+        const ex = clamp01((u - 0.5) / 0.42);
+        s.targetCenterWorld.lerpVectors(s.inspectCenterWorld, s.expandCenterWorld, ex);
+        scaleVal = THREE.MathUtils.lerp(inspectScale, expandScale, ex);
+        pivotY = THREE.MathUtils.lerp(CARTRIDGE_CENTER_Y, FRONT_SCREEN_CENTER_Y, ex);
+        pivotZ = FRONT_SCREEN_Z * ex;
+        s.targetWorldQuat.copy(persp.quaternion);
+        allowOverlay = u >= 0.52 && u < 0.92;
+        domOpacity = clamp01((u - 0.52) / 0.06);
+      }
     } else {
-      const b = clamp01((u - 0.48) / 0.42);
-      s.targetCenterWorld.lerpVectors(s.inspectCenterWorld, s.expandCenterWorld, b);
-      scaleVal = THREE.MathUtils.lerp(inspectScale, expandScale, b);
-      pivotY = THREE.MathUtils.lerp(CARTRIDGE_CENTER_Y, FRONT_SCREEN_CENTER_Y, b);
-      // Shift pivot Z forward to FRONT_SCREEN_Z so the front screen plane lands strictly at d = 2.8
-      pivotZ = FRONT_SCREEN_Z * b;
+      // Standard continuous scroll curve (unchanged from Phase 6E/6F)
+      if (u < 0.4) {
+        const rotT = smoothstep(0.04, 0.4, u);
+        s.targetWorldQuatNoSpin.slerpQuaternions(s.deckSlotWorldQuat, persp.quaternion, rotT);
+      } else {
+        s.targetWorldQuatNoSpin.copy(persp.quaternion);
+      }
+
+      if (inCardSpinRange) {
+        s.spinEuler.set(scrollState.cardSpinX, scrollState.cardSpinY, 0, 'YXZ');
+        s.spinQuat.setFromEuler(s.spinEuler);
+        s.targetWorldQuat.copy(s.targetWorldQuatNoSpin).multiply(s.spinQuat);
+      } else {
+        s.targetWorldQuat.copy(s.targetWorldQuatNoSpin);
+      }
+
+      if (u <= 0.48) {
+        const a = clamp01(u / 0.48);
+        s.targetCenterWorld.lerpVectors(s.deckWorldPos, s.inspectCenterWorld, a);
+        s.targetCenterWorld.y += Math.sin(a * Math.PI) * CLEARANCE_ARC_HEIGHT;
+        scaleVal = THREE.MathUtils.lerp(1, inspectScale, a);
+        pivotY = THREE.MathUtils.lerp(0, CARTRIDGE_CENTER_Y, a);
+        pivotZ = 0;
+      } else {
+        const b = clamp01((u - 0.48) / 0.42);
+        s.targetCenterWorld.lerpVectors(s.inspectCenterWorld, s.expandCenterWorld, b);
+        scaleVal = THREE.MathUtils.lerp(inspectScale, expandScale, b);
+        pivotY = THREE.MathUtils.lerp(CARTRIDGE_CENTER_Y, FRONT_SCREEN_CENTER_Y, b);
+        pivotZ = FRONT_SCREEN_Z * b;
+      }
+      const slotP = scrollState.slotProgresses[activeIdx] ?? 0;
+      allowOverlay = slotP > 0 && u >= 0.5 && u < 0.9;
+      domOpacity = clamp01((u - 0.5) / 0.06);
     }
 
     // Pivot-accurate world position
@@ -498,7 +554,6 @@ export function SceneController({
     activeGroup.updateMatrixWorld(true);
 
     // 4. Hard Dead-Flat & Pinned Guard before showing 2D DOM overlay!
-    const slotP = scrollState.slotProgresses[activeIdx] ?? 0;
     activeGroup.getWorldQuaternion(s.cartridgeWorldQuat);
     s.frontNormalWorld
       .copy(LOCAL_FRONT_NORMAL)
@@ -507,9 +562,7 @@ export function SceneController({
     const isDeadFlat = s.frontNormalWorld.dot(s.camBack) > 0.999;
 
     const canShowOverlay =
-      (slotP > 0 || isJump) &&
-      u >= 0.5 &&
-      u < 0.9 &&
+      allowOverlay &&
       isDeadFlat &&
       Math.abs(scrollState.cardSpinX) < 0.01 &&
       Math.abs(scrollState.cardSpinY) < 0.01;
@@ -551,7 +604,6 @@ export function SceneController({
       const bottom = Math.max(0, vh - maxY);
       const left = Math.max(0, minX);
       const domScale = Math.min(1, rectW / vw, rectH / vh);
-      const domOpacity = clamp01((u - 0.5) / 0.06);
 
       const { wrapEl, clipEl, scaleEl, color } = domHandle;
       wrapEl.style.pointerEvents = 'none';

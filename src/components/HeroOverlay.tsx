@@ -1,9 +1,23 @@
 import { ArrowDown, ArrowDownToLine, ArrowUpFromLine, Package } from 'lucide-react';
 import { profile } from '../data/profile';
 import { usePortfolio } from '../context/PortfolioContext';
+import { scrollState } from '../three/scrollStore';
 
 export function HeroOverlay() {
   const { isDocked, setIsDocked, scrollToSection } = usePortfolio();
+
+  const handleToggleDeck = () => {
+    if (isDocked) {
+      scrollState.userEjectedOnHero = true;
+      setIsDocked(false);
+      if (window.scrollY > 4) {
+        scrollToSection('hero');
+      }
+    } else {
+      scrollState.userEjectedOnHero = false;
+      setIsDocked(true);
+    }
+  };
 
   return (
     <section
@@ -25,7 +39,7 @@ export function HeroOverlay() {
           <div className="mt-8 flex flex-wrap items-center gap-3.5">
             <button
               type="button"
-              onClick={() => setIsDocked(!isDocked)}
+              onClick={handleToggleDeck}
               aria-pressed={isDocked}
               className="inline-flex items-center gap-2.5 rounded-[10px] border-2 border-[#11111F] bg-[#11111F] px-6 py-3.5 font-display text-sm font-bold uppercase tracking-wider text-[#F4F1EA] shadow-[4px_4px_0_#FFD426] transition-transform duration-150 hover:-translate-y-0.5 active:translate-y-0 cursor-pointer"
             >

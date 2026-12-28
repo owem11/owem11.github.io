@@ -153,11 +153,11 @@ export function Cartridge({
     if (!group) return;
 
     const dt = Math.min(rawDelta, 0.05);
-    const effectiveDocked = isDocked || scrollState.heroProgress > 0.04;
+    const effectiveDocked = isDocked || scrollState.activeU > 0.01;
 
     if (prevEffectiveDockedRef.current !== effectiveDocked) {
       prevEffectiveDockedRef.current = effectiveDocked;
-      delayTimerRef.current = scrollState.heroProgress > 0.04 ? 0 : staggerDelay;
+      delayTimerRef.current = scrollState.activeU > 0.01 ? 0 : staggerDelay;
     }
 
     if (delayTimerRef.current > 0) {
