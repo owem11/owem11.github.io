@@ -74,11 +74,13 @@ export default function TypingSim({ isActive }: SimulatorProps) {
   const [restartArmed, setRestartArmed] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [lineOffsetY, setLineOffsetY] = useState(0);
-  const [caretPos, setCaretPos] = useState({ x: 0, y: 0, h: 28, visible: false });
+  const [caretPos, setCaretPos] = useState({ x: 0, y: 0, h: 28, visible: false, instant: true });
+  const [measureTick, setMeasureTick] = useState(0);
+  const instantNextCaretRef = useRef(true);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const wordWrapRef = useRef<HTMLDivElement>(null);
-  const activeWordRef = useRef<HTMLSpanElement>(null);
+  const wordRefs = useRef<Array<HTMLSpanElement | null>>([]);
   const themeMenuRef = useRef<HTMLDivElement>(null);
   const soundRef = useRef<TypingSoundEngine | null>(null);
   const restartTimerRef = useRef<number | null>(null);
@@ -190,6 +192,8 @@ export default function TypingSim({ isActive }: SimulatorProps) {
       setRestartArmed(false);
       setChromeDimmed(false);
       setLineOffsetY(0);
+      instantNextCaretRef.current = true;
+      wordRefs.current = [];
       prevInputValRef.current = '';
       if (inputRef.current) inputRef.current.value = '';
       engine.reset(nextDuration);
@@ -212,40 +216,91 @@ export default function TypingSim({ isActive }: SimulatorProps) {
     }, 1500);
   }, []);
 
-  // Measure active word & active character to smoothly glide caret + scroll 3-line viewport
-  useLayoutEffect(() => {
-    if (engine.status === 'finished') return;
+  // Re-measure caret on container resize & font load so Geist Mono metrics stay exact
+  useEffect(() => {
     const wrap = wordWrapRef.current;
-    const activeWordEl = activeWordRef.current;
-    if (!wrap || !activeWordEl) return;
+    const bump = () => {
+      instantNextCaretRef.current = true;
+      setMeasureTick((v) => v + 1);
+    };
 
-    const lineHeight = activeWordEl.offsetHeight || 52;
-    const activeTop = activeWordEl.offsetTop;
-
-    // Shift smoothly once active word moves past line 1
-    const nextOffset = activeTop > lineHeight * 1.15 ? -(activeTop - lineHeight) : 0;
-    setLineOffsetY(nextOffset);
-
-    const typedLen = (engine.typedWords[engine.wordIndex] ?? '').length;
-    const charEls = activeWordEl.querySelectorAll<HTMLSpanElement>('[data-char]');
-    let x = activeWordEl.offsetLeft;
-    let y = activeWordEl.offsetTop + nextOffset + 6;
-    const h = Math.max(22, lineHeight - 18);
-
-    if (charEls.length > 0) {
-      if (typedLen < charEls.length) {
-        const ch = charEls[typedLen];
-        x = activeWordEl.offsetLeft + ch.offsetLeft;
-        y = activeWordEl.offsetTop + nextOffset + ch.offsetTop + 6;
-      } else {
-        const last = charEls[charEls.length - 1];
-        x = activeWordEl.offsetLeft + last.offsetLeft + last.offsetWidth;
-        y = activeWordEl.offsetTop + nextOffset + last.offsetTop + 6;
-      }
+    if (typeof document !== 'undefined' && document.fonts?.ready) {
+      void document.fonts.ready.then(bump);
     }
 
-    setCaretPos({ x, y, h, visible: true });
-  }, [engine.wordIndex, engine.typedWords, engine.words, engine.status, duration]);
+    if (!wrap || typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', bump);
+      return () => window.removeEventListener('resize', bump);
+    }
+
+    const ro = new ResizeObserver(bump);
+    ro.observe(wrap);
+    return () => ro.disconnect();
+  }, [engine.status]);
+
+  // Exact DOM-rect caret positioning relative to wordWrapRef (immune to offsetParent, flex gap, and CSS transforms)
+  useLayoutEffect(() => {
+    if (engine.status === 'finished') return;
+    const container = wordWrapRef.current;
+    const wordEl = wordRefs.current[engine.wordIndex];
+    if (!container || !wordEl) return;
+
+    const cRect = container.getBoundingClientRect();
+    const scaleX = container.offsetWidth > 0 ? cRect.width / container.offsetWidth : 1;
+    const scaleY = container.offsetHeight > 0 ? cRect.height / container.offsetHeight : 1;
+
+    const typedLen = (engine.typedWords[engine.wordIndex] ?? '').length;
+    const charSpans = wordEl.querySelectorAll<HTMLElement>('[data-char]');
+
+    let x = 0;
+    let y = 0;
+    let rawH = 28;
+
+    if (charSpans.length > 0) {
+      if (typedLen < charSpans.length) {
+        const target = charSpans[typedLen].getBoundingClientRect();
+        x = (target.left - cRect.left) / scaleX;
+        y = (target.top - cRect.top) / scaleY;
+        rawH = target.height / scaleY;
+      } else {
+        const last = charSpans[charSpans.length - 1].getBoundingClientRect();
+        x = (last.right - cRect.left) / scaleX;
+        y = (last.top - cRect.top) / scaleY;
+        rawH = last.height / scaleY;
+      }
+    } else {
+      const wRect = wordEl.getBoundingClientRect();
+      x = (wRect.left - cRect.left) / scaleX;
+      y = (wRect.top - cRect.top) / scaleY;
+      rawH = wRect.height / scaleY;
+    }
+
+    const caretH = Math.max(20, rawH * 0.88);
+    const caretY = y + (rawH - caretH) / 2;
+
+    // Shift 3-line window smoothly using word line-height measured directly
+    const lineHeight = wordEl.offsetHeight || 52;
+    const nextOffset = y > lineHeight * 1.15 ? -(Math.floor(y / lineHeight) - 1) * lineHeight : 0;
+    setLineOffsetY((prev) => {
+      if (prev !== nextOffset) {
+        instantNextCaretRef.current = true;
+      }
+      return nextOffset;
+    });
+
+    const instant = instantNextCaretRef.current;
+    instantNextCaretRef.current = false;
+
+    setCaretPos({ x, y: caretY, h: caretH, visible: true, instant });
+  }, [
+    engine.wordIndex,
+    engine.typedWords,
+    engine.words,
+    engine.status,
+    duration,
+    isFocused,
+    measureTick,
+  ]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Tab') {
@@ -522,22 +577,6 @@ export default function TypingSim({ isActive }: SimulatorProps) {
               }`}
               style={{ height: 'calc(3 * 2.05 * 1.5rem)' }}
             >
-              {/* Smooth GPU-accelerated gliding caret */}
-              {caretEnabled && caretPos.visible && isFocused && (
-                <span
-                  aria-hidden="true"
-                  className={`pointer-events-none absolute left-0 top-0 z-10 w-[2px] rounded-full ${
-                    engine.status === 'idle' ? 'animate-pulse' : ''
-                  }`}
-                  style={{
-                    height: `${caretPos.h}px`,
-                    backgroundColor: 'var(--tm-caret)',
-                    transform: `translate3d(${caretPos.x}px, ${caretPos.y}px, 0)`,
-                    transition: reducedMotion ? 'none' : 'transform 70ms ease-out',
-                  }}
-                />
-              )}
-
               <div
                 ref={wordWrapRef}
                 style={{
@@ -545,8 +584,26 @@ export default function TypingSim({ isActive }: SimulatorProps) {
                   transition: reducedMotion ? 'none' : 'transform 160ms ease-out',
                   fontFamily: "'Geist Mono', 'JetBrains Mono', monospace",
                 }}
-                className="flex flex-wrap content-start gap-x-4 text-xl leading-[2.05] sm:text-2xl lg:text-[26px]"
+                className="relative flex flex-wrap content-start gap-x-4 text-xl leading-[2.05] sm:text-2xl lg:text-[26px]"
               >
+                {/* Smooth GPU-accelerated gliding caret positioned directly in wordWrapRef coordinate space */}
+                {caretEnabled && caretPos.visible && isFocused && (
+                  <span
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute left-0 top-0 z-10 w-[2px] rounded-full ${
+                      engine.status === 'idle' ? 'animate-pulse' : ''
+                    }`}
+                    style={{
+                      height: `${caretPos.h}px`,
+                      backgroundColor: 'var(--tm-caret)',
+                      willChange: 'transform',
+                      transform: `translate3d(${caretPos.x.toFixed(2)}px, ${caretPos.y.toFixed(2)}px, 0)`,
+                      transition:
+                        reducedMotion || caretPos.instant ? 'none' : 'transform 70ms ease-out',
+                    }}
+                  />
+                )}
+
                 {engine.words.slice(0, Math.max(45, engine.wordIndex + 28)).map((word, wIdx) => {
                   const typed = engine.typedWords[wIdx] ?? '';
                   const isActiveWord = wIdx === engine.wordIndex;
@@ -556,7 +613,9 @@ export default function TypingSim({ isActive }: SimulatorProps) {
                   return (
                     <span
                       key={`${wIdx}-${word}`}
-                      ref={isActiveWord ? activeWordRef : undefined}
+                      ref={(el) => {
+                        wordRefs.current[wIdx] = el;
+                      }}
                       className="inline-flex whitespace-pre"
                     >
                       {word.split('').map((ch, cIdx) => {

@@ -777,189 +777,226 @@ function drawSimulatorInterior(
     }
 
     case 'deepfake': {
-      ctx.fillStyle = '#12131C';
-      ctx.fillRect(x, y + barH, w, h - barH);
-
-      // 3 Clip tabs + Heatmap ON pill
-      const tabs = [
-        { name: 'Interview_01.mp4', active: false },
-        { name: 'Keynote_Swap.mp4', active: true },
-        { name: 'Podcast_Clone.mp4', active: false },
-      ];
-      let tx = bx;
-      tabs.forEach((tab) => {
-        const tw = 166;
-        ctx.fillStyle = tab.active ? '#FF3358' : '#1C1E2E';
-        roundRect(ctx, tx, by, tw, 32, 7);
-        ctx.fill();
-        ctx.fillStyle = tab.active ? '#FFFFFF' : '#CBD5E1';
-        ctx.font = `700 11px ${MONO_FONT}`;
-        ctx.fillText(tab.name, tx + 12, by + 16);
-        tx += tw + 8;
-      });
-      ctx.fillStyle = '#FFD426';
-      roundRect(ctx, bx + bw - 126, by, 126, 32, 7);
-      ctx.fill();
-      ctx.fillStyle = INK;
-      ctx.font = `700 11px ${MONO_FONT}`;
-      ctx.textAlign = 'center';
-      ctx.fillText('Heatmap ON', bx + bw - 63, by + 16);
-      ctx.textAlign = 'left';
-
-      // Middle 2-column split
-      const fy = by + 46;
-      const fh = Math.round(bh * 0.57);
-      const fw = Math.round(bw * 0.54);
-      ctx.fillStyle = '#0D0E16';
-      roundRect(ctx, bx, fy, fw, fh, 10);
-      ctx.fill();
-      const fcx = bx + fw / 2;
-      const fcy = fy + fh / 2 + 4;
-      ctx.strokeStyle = 'rgba(244,241,234,0.58)';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.ellipse(fcx, fcy, 58, 72, 0, 0, Math.PI * 2);
-      ctx.stroke();
-
-      // Amber + coral heatmap
-      const g1 = ctx.createRadialGradient(fcx, fcy + 24, 4, fcx, fcy + 24, 46);
-      g1.addColorStop(0, 'rgba(255,51,88,0.68)');
-      g1.addColorStop(1, 'rgba(255,51,88,0)');
-      ctx.fillStyle = g1;
-      ctx.beginPath();
-      ctx.arc(fcx, fcy + 24, 46, 0, Math.PI * 2);
-      ctx.fill();
-      const g2 = ctx.createRadialGradient(fcx - 20, fcy - 14, 3, fcx - 20, fcy - 14, 32);
-      g2.addColorStop(0, 'rgba(255,179,0,0.62)');
-      g2.addColorStop(1, 'rgba(255,179,0,0)');
-      ctx.fillStyle = g2;
-      ctx.beginPath();
-      ctx.arc(fcx - 20, fcy - 14, 32, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Yellow ROI bounding box
-      ctx.strokeStyle = '#FFD426';
-      ctx.lineWidth = 3;
-      ctx.strokeRect(fcx - 76, fcy - 86, 152, 172);
-      ctx.fillStyle = '#FFD426';
-      ctx.fillRect(fcx - 76, fcy - 108, 118, 22);
-      ctx.fillStyle = INK;
-      ctx.font = `700 10px ${MONO_FONT}`;
-      ctx.fillText('ROI 90% ANOM', fcx - 68, fcy - 97);
-
-      // Right Late-Fusion Verdict Panel (exact 59% SUSPICIOUS)
-      const rx = bx + fw + 16;
-      const rw = bw - fw - 16;
-      ctx.fillStyle = '#1A1C2A';
-      roundRect(ctx, rx, fy, rw, fh, 10);
-      ctx.fill();
-      ctx.fillStyle = '#94A3B8';
-      ctx.font = `700 11px ${MONO_FONT}`;
-      ctx.fillText('LATE-FUSION VERDICT', rx + 18, fy + 26);
-
-      ctx.fillStyle = '#FFD426';
-      roundRect(ctx, rx + rw - 116, fy + 14, 98, 24, 5);
-      ctx.fill();
-      ctx.fillStyle = INK;
-      ctx.font = `700 10px ${MONO_FONT}`;
-      ctx.textAlign = 'center';
-      ctx.fillText('SUSPICIOUS', rx + rw - 67, fy + 26);
-      ctx.textAlign = 'left';
-
+      // Exact mirror of new clean LIGHT-theme Live Pipeline view
+      const sy = y + barH;
+      const sh = h - barH;
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = `700 48px ${DISPLAY_FONT}`;
-      ctx.fillText('59%', rx + 18, fy + 76);
-      ctx.fillStyle = '#94A3B8';
-      ctx.font = `500 12px ${MONO_FONT}`;
-      ctx.fillText('synthetic risk', rx + 122, fy + 82);
+      ctx.fillRect(x, sy, w, sh);
 
-      ctx.fillStyle = '#0D0E16';
-      roundRect(ctx, rx + 18, fy + 108, rw - 36, 12, 6);
-      ctx.fill();
-      ctx.fillStyle = '#FFD426';
-      roundRect(ctx, rx + 18, fy + 108, (rw - 36) * 0.59, 12, 6);
-      ctx.fill();
+      // 1. Light #F8FAFC top 4-tab bar with coral underline on Live Pipeline
+      const tabH = 30;
+      ctx.fillStyle = '#F8FAFC';
+      ctx.fillRect(x, sy, w, tabH);
+      ctx.fillStyle = '#E2E8F0';
+      ctx.fillRect(x, sy + tabH - 1, w, 1);
 
-      // Visual 90%
-      ctx.fillStyle = '#CBD5E1';
-      ctx.font = `600 11px ${MONO_FONT}`;
-      ctx.fillText('Visual · XceptionNet + LSTM', rx + 18, fy + 148);
-      ctx.textAlign = 'right';
-      ctx.fillText('90%', rx + rw - 18, fy + 148);
-      ctx.textAlign = 'left';
-      ctx.fillStyle = '#0D0E16';
-      roundRect(ctx, rx + 18, fy + 162, rw - 36, 10, 5);
-      ctx.fill();
+      ctx.fillStyle = '#0F172A';
+      ctx.font = `700 9.5px ${MONO_FONT}`;
+      ctx.fillText('Live Pipeline', x + 16, sy + tabH / 2);
       ctx.fillStyle = '#FF3358';
-      roundRect(ctx, rx + 18, fy + 162, (rw - 36) * 0.9, 10, 5);
-      ctx.fill();
+      ctx.fillRect(x + 14, sy + tabH - 2.5, 76, 2.5);
+      ctx.fillStyle = '#64748B';
+      ctx.fillText('Metrics & Plots   Ablation & SOTA   Thesis & Setup', x + 106, sy + tabH / 2);
 
-      // Audio 15%
-      ctx.fillStyle = '#CBD5E1';
-      ctx.fillText('Audio · ResNet-18', rx + 18, fy + 196);
-      ctx.textAlign = 'right';
-      ctx.fillText('15%', rx + rw - 18, fy + 196);
-      ctx.textAlign = 'left';
-      ctx.fillStyle = '#0D0E16';
-      roundRect(ctx, rx + 18, fy + 210, rw - 36, 10, 5);
-      ctx.fill();
-      ctx.fillStyle = '#38BDF8';
-      roundRect(ctx, rx + 18, fy + 210, (rw - 36) * 0.15, 10, 5);
-      ctx.fill();
+      // 2. Light pill control strip
+      const scY = sy + tabH + 10;
+      const scLabels = ['RV-RA · Real', 'RV-FA · Half-Fake', 'FV-RA · Half-Fake', 'FV-FA · Full Fake'];
+      let sx = x + 14;
+      scLabels.forEach((lbl, idx) => {
+        const sw = idx === 0 ? 86 : 114;
+        ctx.fillStyle = idx === 1 ? '#FF3358' : '#FFFFFF';
+        roundRect(ctx, sx, scY, sw, 22, 5);
+        ctx.fill();
+        ctx.strokeStyle = idx === 1 ? '#FF3358' : '#CBD5E1';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.fillStyle = idx === 1 ? '#FFFFFF' : '#334155';
+        ctx.font = `700 8.5px ${MONO_FONT}`;
+        ctx.textAlign = 'center';
+        ctx.fillText(lbl, sx + sw / 2, scY + 11);
+        ctx.textAlign = 'left';
+        sx += sw + 6;
+      });
 
-      // 2 tiny tags
-      ctx.fillStyle = 'rgba(255,51,88,0.22)';
-      roundRect(ctx, rx + 18, fy + fh - 38, 134, 24, 5);
+      // 3. Rounded #F8FAFC diagram card with crisp soft-blue visual + soft-amber acoustic -> soft-violet late fusion
+      const dgY = scY + 34;
+      const dgH = 198;
+      ctx.fillStyle = '#F8FAFC';
+      roundRect(ctx, x + 14, dgY, w - 28, dgH, 10);
       ctx.fill();
-      ctx.fillStyle = '#FF8A9E';
-      ctx.font = `700 10px ${MONO_FONT}`;
-      ctx.fillText('FACE ARTIFACT SPIKE', rx + 26, fy + fh - 26);
-
-      ctx.fillStyle = 'rgba(255,255,255,0.06)';
-      roundRect(ctx, rx + 160, fy + fh - 38, 96, 24, 5);
-      ctx.fill();
-      ctx.fillStyle = '#CBD5E1';
-      ctx.fillText('AUDIO CLEAN', rx + 170, fy + fh - 26);
-
-      // Compact bottom spectrogram strip
-      const sy = fy + fh + 16;
-      const sh = bh - (fh + 78);
-      ctx.fillStyle = '#1A1C2A';
-      roundRect(ctx, bx, sy, bw, sh, 10);
-      ctx.fill();
-      ctx.fillStyle = '#0D0E16';
-      roundRect(ctx, bx + 14, sy + 12, bw - 28, sh - 48, 6);
-      ctx.fill();
-      const cols = 54;
-      for (let i = 0; i < cols; i += 1) {
-        const amp = 0.28 + 0.62 * Math.abs(Math.sin(i * 0.45) * Math.cos(i * 0.19));
-        const barH = amp * (sh - 58);
-        ctx.fillStyle = i >= 38 && i <= 45 ? (i % 2 === 0 ? '#FFD426' : '#FF3358') : '#2563EB';
-        ctx.fillRect(
-          bx + 18 + i * ((bw - 36) / cols),
-          sy + sh - 40 - barH,
-          (bw - 36) / cols - 2.5,
-          barH,
-        );
-      }
-      const px = bx + 18 + (bw - 36) * 0.3;
-      ctx.strokeStyle = '#FFD426';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(px, sy + 12);
-      ctx.lineTo(px, sy + sh - 36);
+      ctx.strokeStyle = '#E2E8F0';
+      ctx.lineWidth = 1.2;
       ctx.stroke();
 
-      ctx.fillStyle = '#FFD426';
-      roundRect(ctx, bx + 14, sy + sh - 30, 74, 22, 5);
+      ctx.fillStyle = '#64748B';
+      ctx.font = `700 8.5px ${MONO_FONT}`;
+      ctx.fillText('BIFURCATED LATE-FUSION ARCHITECTURE', x + 28, dgY + 18);
+
+      const drawLightRow = (
+        labels: string[],
+        ry: number,
+        fill: string,
+        border: string,
+        textCol: string,
+        lineCol: string,
+      ) => {
+        const nw = 94;
+        const gapX = 12;
+        labels.forEach((lbl, i) => {
+          const nx = x + 28 + i * (nw + gapX);
+          ctx.fillStyle = fill;
+          roundRect(ctx, nx, ry, nw, 46, 8);
+          ctx.fill();
+          ctx.strokeStyle = border;
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+          ctx.fillStyle = textCol;
+          ctx.font = `700 8.5px ${BODY_FONT}`;
+          ctx.textAlign = 'center';
+          ctx.fillText(lbl, nx + nw / 2, ry + 23);
+          ctx.textAlign = 'left';
+          if (i < labels.length - 1) {
+            ctx.strokeStyle = lineCol;
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.moveTo(nx + nw, ry + 23);
+            ctx.lineTo(nx + nw + gapX, ry + 23);
+            ctx.stroke();
+          }
+        });
+      };
+
+      drawLightRow(['Input Video', 'Frame Ext.', 'XceptionNet', 'LSTM', 'Visual 512-D'], dgY + 42, '#EFF6FF', '#93C5FD', '#1E3A8A', '#2563EB');
+      drawLightRow(['Input Audio', 'STFT', 'Mel 64×94', 'ResNet-18', 'Audio 512-D'], dgY + 122, '#FFFBEB', '#FCD34D', '#78350F', '#D97706');
+
+      // Orthogonal merge lines into violet Late Fusion
+      const mergeX = x + 28 + 5 * 94 + 4 * 12;
+      const fx = mergeX + 26;
+      ctx.strokeStyle = '#93C5FD';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(mergeX, dgY + 65);
+      ctx.lineTo(mergeX + 12, dgY + 65);
+      ctx.lineTo(mergeX + 12, dgY + 96);
+      ctx.lineTo(fx, dgY + 96);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#FCD34D';
+      ctx.beginPath();
+      ctx.moveTo(mergeX, dgY + 145);
+      ctx.lineTo(mergeX + 12, dgY + 145);
+      ctx.lineTo(mergeX + 12, dgY + 112);
+      ctx.lineTo(fx, dgY + 112);
+      ctx.stroke();
+
+      ctx.fillStyle = '#F5F3FF';
+      roundRect(ctx, fx, dgY + 78, 72, 52, 8);
       ctx.fill();
-      ctx.fillStyle = INK;
-      ctx.font = `700 10px ${MONO_FONT}`;
-      ctx.fillText('▶ Play', bx + 29, sy + sh - 19);
-      ctx.fillStyle = '#F4F1EA';
-      ctx.textAlign = 'right';
-      ctx.fillText('01.8s · F054 / 180', bx + bw - 16, sy + sh - 19);
+      ctx.strokeStyle = '#7C3AED';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.fillStyle = '#4C1D95';
+      ctx.font = `700 8.5px ${BODY_FONT}`;
+      ctx.textAlign = 'center';
+      ctx.fillText('Late Fusion', fx + 36, dgY + 98);
+      ctx.font = `600 7.5px ${MONO_FONT}`;
+      ctx.fillText('1024-D', fx + 36, dgY + 113);
       ctx.textAlign = 'left';
+
+      // Right Sigmoid card
+      const sgX = fx + 84;
+      ctx.strokeStyle = '#C4B5FD';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(fx + 72, dgY + 104);
+      ctx.lineTo(sgX, dgY + 104);
+      ctx.stroke();
+
+      ctx.fillStyle = '#FFF1F2';
+      roundRect(ctx, sgX, dgY + 78, Math.max(54, x + w - 26 - sgX), 52, 8);
+      ctx.fill();
+      ctx.strokeStyle = '#FDA4AF';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.fillStyle = '#9F1239';
+      ctx.font = `700 8.5px ${BODY_FONT}`;
+      ctx.textAlign = 'center';
+      ctx.fillText('Sigmoid', sgX + Math.max(54, x + w - 26 - sgX) / 2, dgY + 98);
+      ctx.fillText('0.99', sgX + Math.max(54, x + w - 26 - sgX) / 2, dgY + 113);
+      ctx.textAlign = 'left';
+
+      // 4. Bottom 3 crisp white/tinted summary cards
+      const btY = dgY + dgH + 12;
+      const btH = Math.max(76, sh - (btY - sy) - 16);
+      const cw = (w - 28 - 20) / 3;
+
+      // Card 1: Node Inspector
+      ctx.fillStyle = '#FFFFFF';
+      roundRect(ctx, x + 14, btY, cw, btH, 10);
+      ctx.fill();
+      ctx.strokeStyle = '#E2E8F0';
+      ctx.stroke();
+      ctx.fillStyle = '#EDE9FE';
+      roundRect(ctx, x + 26, btY + 12, 48, 16, 4);
+      ctx.fill();
+      ctx.fillStyle = '#5B21B6';
+      ctx.font = `700 7.5px ${MONO_FONT}`;
+      ctx.fillText('FUSION', x + 34, btY + 20);
+      ctx.fillStyle = '#0F172A';
+      ctx.font = `700 11px ${DISPLAY_FONT}`;
+      ctx.fillText('Late Fusion', x + 82, btY + 20);
+      ctx.fillStyle = '#CBD5E1';
+      roundRect(ctx, x + 26, btY + 42, cw - 36, 7, 3.5);
+      ctx.fill();
+      roundRect(ctx, x + 26, btY + 56, cw - 72, 7, 3.5);
+      ctx.fill();
+
+      // Card 2: Independent Branch Scores
+      const c2x = x + 14 + cw + 10;
+      ctx.fillStyle = '#FFFFFF';
+      roundRect(ctx, c2x, btY, cw, btH, 10);
+      ctx.fill();
+      ctx.strokeStyle = '#E2E8F0';
+      ctx.stroke();
+      ctx.fillStyle = '#0F172A';
+      ctx.font = `700 9px ${BODY_FONT}`;
+      ctx.fillText('Visual  0.07', c2x + 12, btY + 20);
+      ctx.fillStyle = '#F1F5F9';
+      roundRect(ctx, c2x + 12, btY + 30, cw - 24, 7, 3.5);
+      ctx.fill();
+      ctx.fillStyle = '#2563EB';
+      roundRect(ctx, c2x + 12, btY + 30, (cw - 24) * 0.08, 7, 3.5);
+      ctx.fill();
+      ctx.fillStyle = '#0F172A';
+      ctx.fillText('Audio   0.98', c2x + 12, btY + 52);
+      ctx.fillStyle = '#F1F5F9';
+      roundRect(ctx, c2x + 12, btY + 62, cw - 24, 7, 3.5);
+      ctx.fill();
+      ctx.fillStyle = '#D97706';
+      roundRect(ctx, c2x + 12, btY + 62, (cw - 24) * 0.98, 7, 3.5);
+      ctx.fill();
+
+      // Card 3: Soft-rose FORGED verdict card
+      const c3x = c2x + cw + 10;
+      ctx.fillStyle = '#FFF1F2';
+      roundRect(ctx, c3x, btY, cw, btH, 10);
+      ctx.fill();
+      ctx.strokeStyle = '#FDA4AF';
+      ctx.stroke();
+      ctx.fillStyle = '#64748B';
+      ctx.font = `700 8px ${MONO_FONT}`;
+      ctx.fillText('P(FAKE)', c3x + 12, btY + 18);
+      ctx.fillStyle = '#E11D48';
+      roundRect(ctx, c3x + cw - 66, btY + 10, 54, 16, 8);
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `700 7.5px ${MONO_FONT}`;
+      ctx.textAlign = 'center';
+      ctx.fillText('FORGED', c3x + cw - 39, btY + 18);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#9F1239';
+      ctx.font = `700 32px ${DISPLAY_FONT}`;
+      ctx.fillText('0.99', c3x + 12, btY + 54);
       break;
     }
 
