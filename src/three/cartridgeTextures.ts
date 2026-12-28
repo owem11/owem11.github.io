@@ -1112,119 +1112,141 @@ function drawSimulatorInterior(
     }
 
     case 'animerch': {
-      ctx.fillStyle = '#F4F1EA';
-      ctx.fillRect(x, y + barH, w, h - barH);
-
-      // Browser chrome bar
-      ctx.fillStyle = '#EAE5DA';
-      ctx.fillRect(x, y + barH, w, 38);
+      // Exact mirror of pure white Studio White Animerch homepage (no double browser chrome)
+      const sy = y + barH;
+      const sh = h - barH;
       ctx.fillStyle = '#FFFFFF';
-      roundRect(ctx, bx, y + barH + 8, bw * 0.42, 22, 6);
-      ctx.fill();
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 2;
-      ctx.stroke();
-      ctx.fillStyle = INK;
-      ctx.font = `600 10px ${MONO_FONT}`;
-      ctx.fillText('owem11.github.io/animerch', bx + 12, y + barH + 19);
+      ctx.fillRect(x, sy, w, sh);
 
-      const hy = y + barH + 38;
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(x, hy, w, 46);
-      ctx.fillStyle = '#FF6B2B';
-      roundRect(ctx, bx, hy + 9, 114, 28, 6);
-      ctx.fill();
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
-      ctx.fillStyle = INK;
-      ctx.font = `700 15px ${DISPLAY_FONT}`;
-      ctx.fillText('ANIMERCH', bx + 14, hy + 23);
-      ctx.fillStyle = INK;
-      roundRect(ctx, bx + bw - 94, hy + 9, 94, 28, 7);
-      ctx.fill();
-      ctx.fillStyle = '#FFD426';
-      ctx.font = `700 11px ${MONO_FONT}`;
-      ctx.fillText('CART (0)', bx + bw - 76, hy + 23);
-
-      const py = hy + 68;
-      const pH = h - (py - y) - 28;
-      ctx.fillStyle = '#FFFFFF';
-      roundRect(ctx, bx, py, bw * 0.44, pH, 14);
-      ctx.fill();
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 3.5;
-      ctx.stroke();
-      const mcx = bx + bw * 0.22;
-      const mcy = py + pH / 2;
-      ctx.fillStyle = '#EAE5DA';
-      ctx.beginPath();
-      ctx.arc(mcx, mcy, 88, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 3;
-      ctx.stroke();
-      ctx.strokeStyle = '#14141F';
-      ctx.lineWidth = 14;
-      ctx.beginPath();
-      ctx.arc(mcx + 42, mcy + 8, 22, -Math.PI / 2, Math.PI / 2);
-      ctx.stroke();
-      ctx.fillStyle = '#14141F';
-      roundRect(ctx, mcx - 42, mcy - 40, 84, 92, 10);
-      ctx.fill();
-      ctx.fillStyle = '#FF3358';
-      ctx.beginPath();
-      ctx.arc(mcx, mcy + 8, 20, 0, Math.PI * 2);
-      ctx.fill();
-
-      const dx = bx + bw * 0.49;
-      ctx.fillStyle = '#FFD426';
-      roundRect(ctx, dx, py + 24, 80, 24, 5);
-      ctx.fill();
-      ctx.fillStyle = INK;
-      ctx.font = `700 11px ${MONO_FONT}`;
-      ctx.fillText('DROP 01', dx + 14, py + 36);
+      // 1. Centered bold black ANIMERCH wordmark
+      ctx.fillStyle = '#0A0A0A';
       ctx.font = `700 32px ${DISPLAY_FONT}`;
-      ctx.fillText('Shinigami Ceramic Mug', dx, py + 84);
-
-      ['#14141F', '#C81E3B', '#F4F1EA'].forEach((dot, idx) => {
-        ctx.fillStyle = dot;
-        ctx.beginPath();
-        ctx.arc(dx + 18 + idx * 36, py + 150, 12, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 2.5;
-        ctx.stroke();
-      });
-
-      ['350ml', '450ml'].forEach((sz, idx) => {
-        ctx.fillStyle = idx === 0 ? INK : '#FFFFFF';
-        roundRect(ctx, dx + idx * 80, py + 184, 68, 32, 7);
-        ctx.fill();
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 2.5;
-        ctx.stroke();
-        ctx.fillStyle = idx === 0 ? '#FFFFFF' : INK;
-        ctx.font = `700 12px ${MONO_FONT}`;
-        ctx.textAlign = 'center';
-        ctx.fillText(sz, dx + idx * 80 + 34, py + 200);
-      });
-      ctx.textAlign = 'left';
-
-      ctx.fillStyle = INK;
-      ctx.font = `700 34px ${DISPLAY_FONT}`;
-      ctx.fillText('₹499', dx, py + 266);
-      ctx.fillStyle = '#FF6B2B';
-      roundRect(ctx, dx + 114, py + 244, 152, 44, 8);
-      ctx.fill();
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 3;
-      ctx.stroke();
-      ctx.fillStyle = INK;
-      ctx.font = `700 13px ${MONO_FONT}`;
       ctx.textAlign = 'center';
-      ctx.fillText('Add to Cart', dx + 190, py + 266);
+      ctx.textBaseline = 'middle';
+      ctx.fillText('ANIMERCH', x + w / 2, sy + 32);
       ctx.textAlign = 'left';
+
+      // 2. Full-width solid black navbar bar
+      const navY = sy + 62;
+      const navH = 38;
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(x, navY, w, navH);
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `600 9px ${MONO_FONT}`;
+      ctx.fillText('HOME   CATEGORIES ▾   BEST SELLERS   PREMIUM   SUPPORT', x + 16, navY + navH / 2);
+
+      // Dark rounded Search merch... pill
+      const srW = 148;
+      const srX = x + w / 2 + 48;
+      ctx.fillStyle = '#242424';
+      roundRect(ctx, srX, navY + 8, srW, 22, 11);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = '#9CA3AF';
+      ctx.font = `500 8.5px ${BODY_FONT}`;
+      ctx.fillText('Search merch...', srX + 12, navY + navH / 2);
+
+      // Palette dot + Bag dot + crisp white LOGIN pill
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(x + w - 98, navY + navH / 2, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      roundRect(ctx, x + w - 66, navY + 8, 50, 22, 11);
+      ctx.fill();
+      ctx.fillStyle = '#000000';
+      ctx.font = `700 8.5px ${MONO_FONT}`;
+      ctx.textAlign = 'center';
+      ctx.fillText('LOGIN', x + w - 41, navY + navH / 2);
+      ctx.textAlign = 'left';
+
+      // 3. RECOMMENDED heading + thin divider
+      const recX = x + 28;
+      const recW = w - 56;
+      const recY = navY + navH + 22;
+      ctx.fillStyle = '#6B7280';
+      ctx.font = `600 8px ${MONO_FONT}`;
+      ctx.fillText('—  FOR YOU · LRS RANKED', recX, recY);
+      ctx.fillStyle = '#0A0A0A';
+      ctx.font = `700 22px ${DISPLAY_FONT}`;
+      ctx.fillText('RECOMMENDED', recX, recY + 20);
+      ctx.fillStyle = '#E5E7EB';
+      ctx.fillRect(recX, recY + 38, recW, 1.5);
+
+      // 4-column minimalist product cards
+      const gap = 14;
+      const cardW = (recW - gap * 3) / 4;
+      const cardY = recY + 50;
+      const cardH = 194;
+      const cardArtColors = ['#141418', '#111216', '#4A5568', '#E5E7EB'];
+      const cardLrs = ['LRS 94%', 'LRS 95%', 'LRS 92%', 'LRS 93%'];
+      const cardPrices = ['₹1,299', '₹2,899', '₹3,499', '₹4,299'];
+
+      for (let i = 0; i < 4; i += 1) {
+        const cx = recX + i * (cardW + gap);
+        ctx.fillStyle = '#FFFFFF';
+        roundRect(ctx, cx, cardY, cardW, cardH, 6);
+        ctx.fill();
+        ctx.strokeStyle = '#E5E7EB';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+
+        // Studio gray square image backdrop
+        ctx.fillStyle = '#F6F6F7';
+        roundRect(ctx, cx + 1, cardY + 1, cardW - 2, 128, 5);
+        ctx.fill();
+
+        // Tiny dark geometric product motif
+        ctx.fillStyle = cardArtColors[i];
+        roundRect(ctx, cx + cardW / 2 - 22, cardY + 42, 44, 52, 6);
+        ctx.fill();
+        ctx.fillStyle = '#E11D48';
+        ctx.beginPath();
+        ctx.arc(cx + cardW / 2, cardY + 68, 8, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Tiny LRS tag
+        ctx.fillStyle = '#FFFFFF';
+        roundRect(ctx, cx + 7, cardY + 7, 42, 14, 3);
+        ctx.fill();
+        ctx.strokeStyle = '#E5E7EB';
+        ctx.stroke();
+        ctx.fillStyle = '#0A0A0A';
+        ctx.font = `700 7px ${MONO_FONT}`;
+        ctx.fillText(cardLrs[i], cx + 12, cardY + 14);
+
+        // Title bar & price
+        ctx.fillStyle = '#0A0A0A';
+        roundRect(ctx, cx + 10, cardY + 142, cardW * 0.72, 7, 3);
+        ctx.fill();
+        ctx.fillStyle = '#6B7280';
+        roundRect(ctx, cx + 10, cardY + 155, cardW * 0.4, 5, 2.5);
+        ctx.fill();
+        ctx.fillStyle = '#0A0A0A';
+        ctx.font = `700 10px ${MONO_FONT}`;
+        ctx.fillText(cardPrices[i], cx + 10, cardY + 177);
+        ctx.fillStyle = '#0A0A0A';
+        roundRect(ctx, cx + cardW - 38, cardY + 168, 28, 16, 3);
+        ctx.fill();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = `700 7px ${MONO_FONT}`;
+        ctx.textAlign = 'center';
+        ctx.fillText('ADD', cx + cardW - 24, cardY + 176);
+        ctx.textAlign = 'left';
+      }
+
+      // 4. NEW ARRIVALS heading peeking below
+      const newY = cardY + cardH + 22;
+      ctx.fillStyle = '#6B7280';
+      ctx.font = `600 8px ${MONO_FONT}`;
+      ctx.fillText('—  JUST DROPPED', recX, newY);
+      ctx.fillStyle = '#0A0A0A';
+      ctx.font = `700 22px ${DISPLAY_FONT}`;
+      ctx.fillText('NEW ARRIVALS', recX, newY + 20);
+      ctx.fillStyle = '#E5E7EB';
+      ctx.fillRect(recX, newY + 38, recW, 1.5);
       break;
     }
 

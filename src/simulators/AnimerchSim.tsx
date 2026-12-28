@@ -1,616 +1,626 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Check,
-  Minus,
-  Plus,
-  ShoppingBag,
-  Sparkles,
-  Trash2,
-  X,
-} from 'lucide-react';
-import { WebsitePreviewFrame } from '../components/WebsitePreviewFrame';
-import { projects } from '../data/projects';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSimActive } from '../hooks/useSimActive';
 import type { SimulatorProps } from './index';
-
-interface Colorway {
-  id: string;
-  name: string;
-  hex: string;
-  accent: string;
-}
-
-interface Product {
-  id: 'mug' | 'tee' | 'deskmat';
-  name: string;
-  category: string;
-  tag: string;
-  basePrice: number;
-  sizes: Array<{ label: string; priceDelta: number }>;
-  colorways: Colorway[];
-  description: string;
-}
-
-interface CartItem {
-  key: string;
-  productId: Product['id'];
-  name: string;
-  colorName: string;
-  colorHex: string;
-  size: string;
-  price: number;
-  qty: number;
-}
-
-const PRODUCTS: Product[] = [
-  {
-    id: 'mug',
-    name: 'Shinigami Ceramic Mug',
-    category: 'Drinkware',
-    tag: 'DROP 01',
-    basePrice: 499,
-    sizes: [
-      { label: '350ml', priceDelta: 0 },
-      { label: '450ml', priceDelta: 100 },
-    ],
-    colorways: [
-      { id: 'obsidian', name: 'Obsidian Black', hex: '#14141F', accent: '#FF3358' },
-      { id: 'crimson', name: 'Crimson Ink', hex: '#C81E3B', accent: '#FFD426' },
-      { id: 'bone', name: 'Bone White', hex: '#F4F1EA', accent: '#11111F' },
-    ],
-    description: 'Matte-glazed stoneware featuring crisp monochrome linework and kiln-fired rim detailing.',
-  },
-  {
-    id: 'tee',
-    name: 'Tokyo Noir Oversized Tee',
-    category: 'Apparel',
-    tag: 'BESTSELLER',
-    basePrice: 1199,
-    sizes: [
-      { label: 'S', priceDelta: 0 },
-      { label: 'M', priceDelta: 0 },
-      { label: 'L', priceDelta: 0 },
-      { label: 'XL', priceDelta: 0 },
-    ],
-    colorways: [
-      { id: 'ink', name: 'Pitch Ink', hex: '#161622', accent: '#38BDF8' },
-      { id: 'ember', name: 'Sunset Orange', hex: '#FF6B2B', accent: '#11111F' },
-      { id: 'paper', name: 'Studio Cream', hex: '#EAE5DA', accent: '#FF3358' },
-    ],
-    description: '240 GSM heavyweight drop-shoulder cotton with high-density back screenprint.',
-  },
-  {
-    id: 'deskmat',
-    name: 'Cyber Mecha Deskmat',
-    category: 'Desk Setup',
-    tag: 'LIMITED',
-    basePrice: 899,
-    sizes: [
-      { label: 'M', priceDelta: 0 },
-      { label: 'XL', priceDelta: 400 },
-    ],
-    colorways: [
-      { id: 'slate', name: 'Stealth Slate', hex: '#1C2230', accent: '#00E676' },
-      { id: 'violet', name: 'Neon Violet', hex: '#4B2FD4', accent: '#FFD426' },
-      { id: 'coral', name: 'Hazard Coral', hex: '#E02E50', accent: '#F4F1EA' },
-    ],
-    description: 'Stitched micro-weave speed surface tuned for crisp mouse glide and minimal desk setups.',
-  },
-];
-
-function formatINR(amount: number): string {
-  return `₹${amount.toLocaleString('en-IN')}`;
-}
-
-function ProductIllustration({
-  productId,
-  colorway,
-}: {
-  productId: Product['id'];
-  colorway: Colorway;
-}) {
-  return (
-    <svg
-      viewBox="0 0 260 220"
-      className="h-full max-h-[210px] w-full max-w-[260px]"
-      aria-hidden="true"
-    >
-      {/* Subtle geometric backdrop badge */}
-      <circle cx="130" cy="110" r="82" fill="#EAE5DA" stroke="#11111F" strokeWidth="3" />
-      <path d="M58 64 L78 64 M68 54 L68 74" stroke="#11111F" strokeWidth="3" strokeLinecap="round" />
-      <circle cx="198" cy="164" r="7" fill={colorway.accent} stroke="#11111F" strokeWidth="2.5" />
-
-      {productId === 'mug' && (
-        <g>
-          {/* Handle */}
-          <path
-            d="M172 86 C204 86, 204 148, 172 148"
-            fill="none"
-            stroke={colorway.hex}
-            strokeWidth="16"
-            strokeLinecap="round"
-          />
-          <path
-            d="M172 86 C204 86, 204 148, 172 148"
-            fill="none"
-            stroke="#11111F"
-            strokeWidth="3.5"
-            strokeLinecap="round"
-          />
-          {/* Body */}
-          <rect
-            x="76"
-            y="62"
-            width="102"
-            height="112"
-            rx="12"
-            fill={colorway.hex}
-            stroke="#11111F"
-            strokeWidth="4"
-          />
-          {/* Printed decal */}
-          <circle cx="127" cy="114" r="24" fill={colorway.accent} stroke="#11111F" strokeWidth="3" />
-          <path d="M115 114 L127 98 L139 114 L127 130 Z" fill="#FFFFFF" stroke="#11111F" strokeWidth="2" />
-          {/* Rim */}
-          <rect x="74" y="58" width="106" height="12" rx="6" fill="#FFFFFF" stroke="#11111F" strokeWidth="3.5" />
-          {/* Steam lines */}
-          <path d="M108 42 Q114 32 108 22" fill="none" stroke="#11111F" strokeWidth="2.5" strokeLinecap="round" />
-          <path d="M132 40 Q138 28 132 18" fill="none" stroke="#11111F" strokeWidth="2.5" strokeLinecap="round" />
-        </g>
-      )}
-
-      {productId === 'tee' && (
-        <g>
-          {/* Oversized shirt silhouette */}
-          <path
-            d="M84 44 L106 36 C116 48 144 48 154 36 L176 44 L214 78 L192 104 L176 92 L176 184 L84 184 L84 92 L68 104 L46 78 Z"
-            fill={colorway.hex}
-            stroke="#11111F"
-            strokeWidth="4"
-            strokeLinejoin="round"
-          />
-          {/* Collar */}
-          <path
-            d="M104 38 C116 58 144 58 156 38"
-            fill="none"
-            stroke="#11111F"
-            strokeWidth="3.5"
-          />
-          {/* Chest graphic */}
-          <rect x="104" y="88" width="52" height="58" rx="6" fill={colorway.accent} stroke="#11111F" strokeWidth="3" />
-          <line x1="112" y1="104" x2="148" y2="104" stroke="#11111F" strokeWidth="3" />
-          <circle cx="130" cy="124" r="10" fill="#FFFFFF" stroke="#11111F" strokeWidth="2.5" />
-        </g>
-      )}
-
-      {productId === 'deskmat' && (
-        <g>
-          {/* Skewed perspective deskmat */}
-          <polygon
-            points="36,142 74,76 226,76 196,142"
-            fill={colorway.hex}
-            stroke="#11111F"
-            strokeWidth="4"
-            strokeLinejoin="round"
-          />
-          {/* Mecha graphic stripe */}
-          <polygon
-            points="66,132 94,86 130,86 102,132"
-            fill={colorway.accent}
-            stroke="#11111F"
-            strokeWidth="2.5"
-          />
-          <circle cx="164" cy="110" r="18" fill="none" stroke={colorway.accent} strokeWidth="4" />
-          <line x1="142" y1="110" x2="186" y2="110" stroke="#FFFFFF" strokeWidth="2.5" />
-          <line x1="48" y1="150" x2="188" y2="150" stroke="#11111F" strokeWidth="3" strokeLinecap="round" opacity="0.25" />
-        </g>
-      )}
-    </svg>
-  );
-}
+import {
+  INITIAL_PRODUCTS,
+  SEEDED_ORDERS,
+  computeLrsScore,
+} from './animerch/catalog';
+import { AnimerchFooter, AnimerchHeader } from './animerch/Layout';
+import {
+  AdminDashboardView,
+  AdminPortalView,
+  LoginView,
+  ProfileView,
+  SignUpView,
+  StaticEditorialView,
+  SupportView,
+} from './animerch/AccountViews';
+import {
+  CartDrawer,
+  CatalogView,
+  HomeView,
+  ProductDetailModal,
+} from './animerch/StoreViews';
+import {
+  THEME_LABELS,
+  THEME_ORDER,
+  getThemeCssVars,
+  type AnimerchPage,
+  type AnimerchTheme,
+  type CartItem,
+  type CatalogFilter,
+  type Category,
+  type DemoOrder,
+  type DemoUser,
+  type Product,
+  type SupportTicket,
+} from './animerch/types';
 
 export default function AnimerchSim({ isActive }: SimulatorProps) {
   const simActive = useSimActive(isActive);
-  const animerchProject = useMemo(
-    () => projects.find((p) => p.simKey === 'animerch'),
-    [],
-  );
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const aiTimersRef = useRef<number[]>([]);
 
-  const [selectedId, setSelectedId] = useState<Product['id']>('mug');
-  const [colorIdx, setColorIdx] = useState(0);
-  const [sizeIdx, setSizeIdx] = useState(0);
+  const [theme, setTheme] = useState<AnimerchTheme>('studio');
+  const [page, setPage] = useState<AnimerchPage>('home');
+  const [catalogFilter, setCatalogFilter] = useState<CatalogFilter>({
+    kind: 'all',
+    title: 'ALL MERCH',
+    eyebrow: 'FULL DROP',
+  });
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortMode, setSortMode] = useState<'lrs' | 'price-asc' | 'price-desc'>('lrs');
+  const [showNotice, setShowNotice] = useState(true);
+
+  const [products, setProducts] = useState<Product[]>(() =>
+    INITIAL_PRODUCTS.map((p) => ({ ...p })),
+  );
+  const [catAffinity, setCatAffinity] = useState<Partial<Record<Category, number>>>({});
+  const [tagAffinity, setTagAffinity] = useState<Record<string, number>>({});
+
+  const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
+  const [cartOpen, setCartOpen] = useState(false);
   const [cart, setCart] = useState<CartItem[]>([]);
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const [addedFeedback, setAddedFeedback] = useState(false);
-  const [checkoutDone, setCheckoutDone] = useState(false);
+  const [lastOrderId, setLastOrderId] = useState<string | null>(null);
 
-  const addedTimerRef = useRef<number | null>(null);
-  const checkoutTimerRef = useRef<number | null>(null);
+  const [user, setUser] = useState<DemoUser | null>(null);
+  const [orders, setOrders] = useState<DemoOrder[]>(SEEDED_ORDERS);
+  const [totalRevenue, setTotalRevenue] = useState(184650);
+  const [totalOrders, setTotalOrders] = useState(142);
 
-  const product = useMemo(
-    () => PRODUCTS.find((p) => p.id === selectedId) ?? PRODUCTS[0],
-    [selectedId],
-  );
-  const colorway = product.colorways[colorIdx] ?? product.colorways[0];
-  const sizeOpt = product.sizes[sizeIdx] ?? product.sizes[0];
-  const unitPrice = product.basePrice + sizeOpt.priceDelta;
+  const [pipelineStage, setPipelineStage] = useState<0 | 1 | 2 | 3 | 4>(0);
+  const [ticket, setTicket] = useState<SupportTicket | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
 
-  const cartCount = useMemo(
-    () => cart.reduce((sum, item) => sum + item.qty, 0),
-    [cart],
-  );
-  const subtotal = useMemo(
-    () => cart.reduce((sum, item) => sum + item.price * item.qty, 0),
-    [cart],
-  );
+  const clearAiTimers = useCallback(() => {
+    aiTimersRef.current.forEach((id) => window.clearTimeout(id));
+    aiTimersRef.current = [];
+  }, []);
 
-  const clearTimers = () => {
-    if (addedTimerRef.current !== null) {
-      window.clearTimeout(addedTimerRef.current);
-      addedTimerRef.current = null;
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
     }
-    if (checkoutTimerRef.current !== null) {
-      window.clearTimeout(checkoutTimerRef.current);
-      checkoutTimerRef.current = null;
-    }
-  };
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, 2200);
+  }, []);
 
+  // Clear timers cleanly on !simActive or unmount
   useEffect(() => {
     if (!simActive) {
-      clearTimers();
+      clearAiTimers();
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = null;
+      }
+      setToast(null);
     }
-    return () => clearTimers();
-  }, [simActive]);
+  }, [simActive, clearAiTimers]);
 
-  const handleSelectProduct = (id: Product['id']) => {
-    setSelectedId(id);
-    setColorIdx(0);
-    setSizeIdx(0);
-    setAddedFeedback(false);
-  };
+  useEffect(() => {
+    return () => {
+      clearAiTimers();
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, [clearAiTimers]);
 
-  const handleAddToCart = () => {
-    const key = `${product.id}-${colorway.id}-${sizeOpt.label}`;
-    setCart((prev) => {
-      const existing = prev.find((item) => item.key === key);
-      if (existing) {
-        return prev.map((item) =>
-          item.key === key ? { ...item, qty: item.qty + 1 } : item,
+  // Navigate & scroll inner viewport cleanly to top
+  const navigateTo = useCallback((nextPage: AnimerchPage) => {
+    setPage(nextPage);
+    if (scrollRef.current) {
+      scrollRef.current.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  }, []);
+
+  const boostAffinity = useCallback((product: Product) => {
+    setCatAffinity((prev) => ({
+      ...prev,
+      [product.category]: (prev[product.category] ?? 0) + 1,
+    }));
+    setTagAffinity((prev) => {
+      const next = { ...prev };
+      product.tags.forEach((t) => {
+        next[t] = (next[t] ?? 0) + 1;
+      });
+      return next;
+    });
+  }, []);
+
+  const rankedAll = useMemo(() => {
+    return products
+      .map((product) => ({
+        product,
+        score: computeLrsScore(product, catAffinity, tagAffinity),
+      }))
+      .sort((a, b) => b.score - a.score);
+  }, [products, catAffinity, tagAffinity]);
+
+  const newArrivals = useMemo(
+    () => products.filter((p) => p.isNewArrival).slice(0, 4),
+    [products],
+  );
+
+  const catalogItems = useMemo(() => {
+    let base = rankedAll;
+    if (catalogFilter.kind === 'category') {
+      base = base.filter((e) => e.product.category === catalogFilter.category);
+    } else if (catalogFilter.kind === 'categories') {
+      base = base.filter((e) => catalogFilter.categories.includes(e.product.category));
+    } else if (catalogFilter.kind === 'best-sellers') {
+      base = base.filter((e) => e.product.isBestSeller);
+    } else if (catalogFilter.kind === 'premium') {
+      base = base.filter((e) => e.product.isPremium);
+    } else if (catalogFilter.kind === 'search') {
+      const q = catalogFilter.query.trim().toLowerCase();
+      if (q) {
+        base = base.filter(
+          (e) =>
+            e.product.name.toLowerCase().includes(q) ||
+            e.product.category.toLowerCase().includes(q) ||
+            e.product.tags.some((t) => t.toLowerCase().includes(q)),
         );
       }
-      return [
-        ...prev,
-        {
-          key,
-          productId: product.id,
-          name: product.name,
-          colorName: colorway.name,
-          colorHex: colorway.hex,
-          size: sizeOpt.label,
-          price: unitPrice,
-          qty: 1,
-        },
-      ];
-    });
+    }
 
-    setAddedFeedback(true);
-    if (addedTimerRef.current !== null) window.clearTimeout(addedTimerRef.current);
-    addedTimerRef.current = window.setTimeout(() => {
-      setAddedFeedback(false);
-      addedTimerRef.current = null;
-    }, 1400);
-  };
+    if (sortMode === 'price-asc') {
+      return [...base].sort((a, b) => a.product.price - b.product.price);
+    }
+    if (sortMode === 'price-desc') {
+      return [...base].sort((a, b) => b.product.price - a.product.price);
+    }
+    return base;
+  }, [rankedAll, catalogFilter, sortMode]);
 
-  const updateQty = (key: string, delta: number) => {
-    setCart((prev) =>
-      prev
-        .map((item) =>
-          item.key === key ? { ...item, qty: item.qty + delta } : item,
-        )
-        .filter((item) => item.qty > 0),
-    );
-  };
+  const hasAffinity =
+    Object.keys(catAffinity).length > 0 || Object.keys(tagAffinity).length > 0;
 
-  const removeItem = (key: string) => {
-    setCart((prev) => prev.filter((item) => item.key !== key));
-  };
+  const selectedProduct = useMemo(
+    () => products.find((p) => p.id === selectedProductId) ?? null,
+    [products, selectedProductId],
+  );
 
-  const handleDemoCheckout = () => {
+  const cartCount = useMemo(
+    () => cart.reduce((sum, i) => sum + i.quantity, 0),
+    [cart],
+  );
+
+  const handleAddToCart = useCallback(
+    (product: Product, colorName: string, colorHex: string, size: string) => {
+      if (product.stock <= 0) {
+        showToast('Out of stock');
+        return;
+      }
+      const key = `${product.id}|${colorHex}|${size}`;
+      setLastOrderId(null);
+      setCart((prev) => {
+        const existing = prev.find((i) => i.key === key);
+        if (existing) {
+          if (existing.quantity >= product.stock) return prev;
+          return prev.map((i) =>
+            i.key === key ? { ...i, quantity: i.quantity + 1 } : i,
+          );
+        }
+        return [
+          ...prev,
+          { key, productId: product.id, colorName, colorHex, size, quantity: 1 },
+        ];
+      });
+      boostAffinity(product);
+      showToast(`Added ${product.name}`);
+    },
+    [boostAffinity, showToast],
+  );
+
+  const handleQuickAdd = useCallback(
+    (product: Product) => {
+      const cw = product.colorways[0];
+      const sz = product.sizes[0] ?? 'One Size';
+      handleAddToCart(product, cw.name, cw.hex, sz);
+    },
+    [handleAddToCart],
+  );
+
+  const handleCheckout = useCallback(() => {
     if (cart.length === 0) return;
-    setCheckoutDone(true);
+    const subtotal = cart.reduce((sum, item) => {
+      const prod = products.find((p) => p.id === item.productId);
+      return sum + (prod ? prod.price * item.quantity : 0);
+    }, 0);
+    const summary = cart
+      .map((item) => {
+        const prod = products.find((p) => p.id === item.productId);
+        return prod ? `${prod.name} (${item.size}) ×${item.quantity}` : '';
+      })
+      .filter(Boolean)
+      .join(' · ');
+    const orderId = `ANM-${2042 + orders.length}`;
+
+    // Decrement product stock
+    setProducts((prev) =>
+      prev.map((p) => {
+        const sold = cart
+          .filter((c) => c.productId === p.id)
+          .reduce((s, c) => s + c.quantity, 0);
+        return sold > 0 ? { ...p, stock: Math.max(0, p.stock - sold) } : p;
+      }),
+    );
+
+    setOrders((prev) => [
+      {
+        id: orderId,
+        date: new Date().toLocaleDateString('en-IN', {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+        }),
+        itemsSummary: summary,
+        total: subtotal,
+        status: 'Confirmed',
+      },
+      ...prev,
+    ]);
+    setTotalRevenue((r) => r + subtotal);
+    setTotalOrders((o) => o + 1);
     setCart([]);
-    if (checkoutTimerRef.current !== null) window.clearTimeout(checkoutTimerRef.current);
-    checkoutTimerRef.current = window.setTimeout(() => {
-      setCheckoutDone(false);
-      checkoutTimerRef.current = null;
-    }, 3200);
+    setLastOrderId(orderId);
+    showToast(`Order ${orderId} confirmed`);
+  }, [cart, orders.length, products, showToast]);
+
+  const handleSubmitSupport = useCallback(
+    (payload: { name: string; email: string; topic: string; orderId: string; message: string }) => {
+      clearAiTimers();
+      setTicket(null);
+      setPipelineStage(1);
+
+      const t1 = window.setTimeout(() => setPipelineStage(2), 550);
+      const t2 = window.setTimeout(() => setPipelineStage(3), 1150);
+      const t3 = window.setTimeout(() => {
+        const intentMap: Record<string, string> = {
+          'Order Status': 'order_tracking',
+          'Shipping & Delivery': 'shipping_info',
+          'Returns & Exchange': 'returns_policy',
+          'Sizing Help': 'sizing_guidance',
+          'Damaged Item': 'replacement_claim',
+        };
+        const replyMap: Record<string, string> = {
+          'Order Status': `Hi ${payload.name},\n\nThanks for reaching out about ${payload.orderId || 'your order'}. Your package has cleared studio QC and is queued for express courier pickup. You'll receive live tracking updates at ${payload.email} shortly.\n\n— Animerch Support Bot`,
+          'Sizing Help': `Hi ${payload.name},\n\nOur tees and hoodies use a relaxed drop-shoulder cut. For an oversized look, stick true to size; size down one for a cleaner boxy fit. Exchanges are free within 14 days!\n\n— Animerch Support Bot`,
+          'Returns & Exchange': `Hi ${payload.name},\n\nWe've pre-approved a 14-day return window for ${payload.orderId || 'your order'}. Keep original tags attached and reply with your pickup slot.\n\n— Animerch Support Bot`,
+        };
+        const reply =
+          replyMap[payload.topic] ??
+          `Hi ${payload.name},\n\nWe received your ${payload.topic.toLowerCase()} request regarding ${payload.orderId || 'your store account'}. A specialist will confirm the next steps at ${payload.email} within 24 hours.\n\n— Animerch Support Bot`;
+
+        setTicket({
+          id: `SUP-${8421 + Math.floor(Math.random() * 90)}`,
+          topic: payload.topic,
+          intent: intentMap[payload.topic] ?? 'general_support',
+          confidence: 94 + Math.floor(Math.random() * 5),
+          reply,
+          timestamp: new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
+        });
+        setPipelineStage(4);
+      }, 1750);
+
+      aiTimersRef.current = [t1, t2, t3];
+    },
+    [clearAiTimers],
+  );
+
+  const handleSelectCategory = (cat: Category) => {
+    setCatalogFilter({
+      kind: 'category',
+      category: cat,
+      title: cat,
+      eyebrow: 'CATEGORY',
+    });
+    navigateTo('catalog');
+  };
+
+  const handleSearchChange = (q: string) => {
+    setSearchQuery(q);
+    if (q.trim()) {
+      setCatalogFilter({
+        kind: 'search',
+        query: q,
+        title: `SEARCH: "${q.trim().toUpperCase()}"`,
+        eyebrow: 'RESULTS',
+      });
+      if (page !== 'catalog') {
+        navigateTo('catalog');
+      }
+    }
+  };
+
+  const handleCycleTheme = () => {
+    const next = THEME_ORDER[(THEME_ORDER.indexOf(theme) + 1) % THEME_ORDER.length];
+    setTheme(next);
+    showToast(`Theme: ${THEME_LABELS[next]}`);
   };
 
   return (
-    <WebsitePreviewFrame
-      title="Animerch Storefront"
-      displayUrl="owem11.github.io/animerch"
-      embedUrl={animerchProject?.demoUrl}
+    <div
+      style={{
+        ...getThemeCssVars(theme),
+        backgroundColor: 'var(--am-bg)',
+        color: 'var(--am-text)',
+      }}
+      className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden"
     >
-      <div className="relative flex min-h-[380px] flex-1 flex-col bg-[#F4F1EA] text-[#11111F]">
-        {/* Mini Storefront Header */}
-        <div className="flex items-center justify-between gap-2 border-b-2 border-[#11111F] bg-white px-4 py-2.5">
-          <div className="flex items-center gap-2">
-            <span className="rounded-[5px] border-2 border-[#11111F] bg-[#FF6B2B] px-2 py-0.5 font-display text-xs font-bold tracking-wider text-[#11111F]">
-              ANIMERCH
-            </span>
-            <span className="hidden font-mono text-[10px] font-semibold uppercase text-[#4A4A5E] sm:inline">
-              Streetwear Drop · {product.category}
-            </span>
-          </div>
+      {/* Single inner scrollable storefront pane */}
+      <div
+        ref={scrollRef}
+        className="flex min-h-0 flex-1 flex-col overflow-y-auto"
+        data-lenis-prevent
+      >
+        <AnimerchHeader
+          activePage={page}
+          searchQuery={searchQuery}
+          theme={theme}
+          cartCount={cartCount}
+          user={user}
+          onNavigateHome={() => {
+            setSearchQuery('');
+            navigateTo('home');
+          }}
+          onSelectCategory={handleSelectCategory}
+          onSelectBestSellers={() => {
+            setCatalogFilter({
+              kind: 'best-sellers',
+              title: 'BEST SELLERS',
+              eyebrow: 'TOP RATED',
+            });
+            navigateTo('catalog');
+          }}
+          onSelectPremium={() => {
+            setCatalogFilter({
+              kind: 'premium',
+              title: 'PREMIUM',
+              eyebrow: 'ARCHIVE EDITION',
+            });
+            navigateTo('catalog');
+          }}
+          onSelectSupport={() => navigateTo('support')}
+          onSearchChange={handleSearchChange}
+          onSearchSubmit={(q) => {
+            setCatalogFilter({
+              kind: 'search',
+              query: q,
+              title: q.trim() ? `SEARCH: "${q.trim().toUpperCase()}"` : 'ALL MERCH',
+              eyebrow: q.trim() ? 'RESULTS' : 'FULL DROP',
+            });
+            navigateTo('catalog');
+          }}
+          onCycleTheme={handleCycleTheme}
+          onOpenCart={() => setCartOpen(true)}
+          onOpenLogin={() => navigateTo('login')}
+          onOpenProfile={() => navigateTo('profile')}
+          onOpenAdmin={() => navigateTo('admin')}
+          onLogout={() => {
+            setUser(null);
+            showToast('Signed out');
+            navigateTo('home');
+          }}
+        />
 
-          <button
-            type="button"
-            onClick={() => setDrawerOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-[7px] border-2 border-[#11111F] bg-[#11111F] px-3 py-1 font-mono text-[11px] font-bold text-[#F4F1EA] hover:bg-[#FF6B2B] hover:text-[#11111F] transition-colors cursor-pointer"
-          >
-            <ShoppingBag className="h-3.5 w-3.5" />
-            <span>Cart</span>
-            <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[#FFD426] px-1 text-[10px] text-[#11111F]">
-              {cartCount}
-            </span>
-          </button>
-        </div>
+        <main className="flex-1">
+          {page === 'home' && (
+            <HomeView
+              recommended={rankedAll}
+              newArrivals={newArrivals}
+              hasAffinity={hasAffinity}
+              onResetRanking={() => {
+                setCatAffinity({});
+                setTagAffinity({});
+                showToast('LRS ranking reset');
+              }}
+              onOpenProduct={(p) => {
+                boostAffinity(p);
+                setSelectedProductId(p.id);
+              }}
+              onQuickAdd={handleQuickAdd}
+              showNotice={showNotice}
+              onDismissNotice={() => setShowNotice(false)}
+            />
+          )}
 
-        {/* Product Switcher Tabs */}
-        <div className="flex flex-wrap gap-1.5 border-b border-[#11111F]/15 bg-[#EAE5DA] px-4 py-2">
-          {PRODUCTS.map((item) => {
-            const active = item.id === selectedId;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleSelectProduct(item.id)}
-                className={`rounded-[6px] border-2 px-2.5 py-1 font-mono text-[10px] font-bold transition-colors cursor-pointer ${
-                  active
-                    ? 'border-[#11111F] bg-[#FF6B2B] text-[#11111F]'
-                    : 'border-[#11111F]/25 bg-white text-[#4A4A5E] hover:border-[#11111F]'
-                }`}
-              >
-                {item.name}
-              </button>
-            );
-          })}
-        </div>
+          {page === 'catalog' && (
+            <CatalogView
+              filter={catalogFilter}
+              items={catalogItems}
+              sortMode={sortMode}
+              onSortChange={setSortMode}
+              onSelectCategory={(cat) => {
+                if (cat === 'ALL') {
+                  setCatalogFilter({ kind: 'all', title: 'ALL MERCH', eyebrow: 'FULL DROP' });
+                } else {
+                  handleSelectCategory(cat);
+                }
+              }}
+              onClearSearch={() => {
+                setSearchQuery('');
+                setCatalogFilter({ kind: 'all', title: 'ALL MERCH', eyebrow: 'FULL DROP' });
+              }}
+              onOpenProduct={(p) => {
+                boostAffinity(p);
+                setSelectedProductId(p.id);
+              }}
+              onQuickAdd={handleQuickAdd}
+            />
+          )}
 
-        {/* Product Spotlight Grid */}
-        <div className="grid flex-1 grid-cols-1 items-center gap-4 p-4 sm:grid-cols-[1fr_1.1fr] sm:p-5">
-          {/* Pure SVG Artwork Panel */}
-          <div className="flex h-full min-h-[190px] items-center justify-center rounded-[12px] border-2 border-[#11111F] bg-white p-3 brutal-shadow-sm">
-            <ProductIllustration productId={product.id} colorway={colorway} />
-          </div>
+          {page === 'login' && (
+            <LoginView
+              onLoginEmail={(email) => {
+                const isAdmin = email.toLowerCase() === 'admin@animerch.com';
+                setUser({
+                  name: isAdmin ? 'Store Admin' : email.split('@')[0],
+                  email,
+                  role: isAdmin ? 'admin' : 'customer',
+                  provider: 'email',
+                });
+                showToast(isAdmin ? 'Welcome back, Admin' : 'Signed in');
+                navigateTo(isAdmin ? 'admin' : 'home');
+              }}
+              onGoogleLogin={() => {
+                setUser({
+                  name: 'Abhishek · Google Demo',
+                  email: 'abhishek.demo@gmail.com',
+                  role: 'customer',
+                  provider: 'google',
+                });
+                showToast('Signed in with Google (demo)');
+                navigateTo('home');
+              }}
+              onNavigate={navigateTo}
+            />
+          )}
 
-          {/* Controls */}
-          <div className="flex flex-col justify-between gap-3">
-            <div>
-              <span className="inline-flex items-center gap-1 rounded-[5px] border border-[#11111F] bg-[#FFD426] px-2 py-0.5 font-mono text-[10px] font-bold uppercase">
-                <Sparkles className="h-3 w-3" />
-                {product.tag}
-              </span>
-              <h3 className="mt-2 font-display text-xl font-bold leading-tight text-[#11111F]">
-                {product.name}
-              </h3>
-              <p className="mt-1 text-xs leading-relaxed text-[#4A4A5E]">
-                {product.description}
-              </p>
-            </div>
+          {page === 'signup' && (
+            <SignUpView
+              onSignUp={(name, email) => {
+                setUser({ name, email, role: 'customer', provider: 'email' });
+                showToast(`Welcome, ${name}`);
+                navigateTo('home');
+              }}
+              onNavigate={navigateTo}
+            />
+          )}
 
-            {/* Colorway dots */}
-            <div>
-              <div className="mb-1.5 font-mono text-[10px] font-bold uppercase text-[#4A4A5E]">
-                Color: <span className="text-[#11111F]">{colorway.name}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                {product.colorways.map((c, idx) => {
-                  const selected = idx === colorIdx;
-                  return (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => setColorIdx(idx)}
-                      aria-label={`Colorway ${c.name}`}
-                      aria-pressed={selected}
-                      className={`h-6 w-6 rounded-full border-2 border-[#11111F] transition-transform cursor-pointer ${
-                        selected ? 'scale-110 ring-2 ring-[#FF6B2B] ring-offset-2' : 'opacity-80 hover:opacity-100'
-                      }`}
-                      style={{ backgroundColor: c.hex }}
-                    />
-                  );
-                })}
-              </div>
-            </div>
+          {page === 'admin-portal' && (
+            <AdminPortalView
+              onEnterAdmin={() => {
+                setUser({
+                  name: 'Store Admin',
+                  email: 'admin@animerch.com',
+                  role: 'admin',
+                  provider: 'email',
+                });
+                showToast('Entered Admin Dashboard');
+                navigateTo('admin');
+              }}
+              onNavigate={navigateTo}
+            />
+          )}
 
-            {/* Size pills */}
-            <div>
-              <div className="mb-1.5 font-mono text-[10px] font-bold uppercase text-[#4A4A5E]">
-                Size / Edition
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {product.sizes.map((s, idx) => {
-                  const selected = idx === sizeIdx;
-                  return (
-                    <button
-                      key={s.label}
-                      type="button"
-                      onClick={() => setSizeIdx(idx)}
-                      aria-pressed={selected}
-                      className={`rounded-[6px] border-2 px-3 py-1 font-mono text-[11px] font-bold transition-colors cursor-pointer ${
-                        selected
-                          ? 'border-[#11111F] bg-[#11111F] text-[#F4F1EA]'
-                          : 'border-[#11111F]/35 bg-white text-[#11111F] hover:border-[#11111F]'
-                      }`}
-                    >
-                      {s.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+          {page === 'admin' && (
+            <AdminDashboardView
+              user={user}
+              products={products}
+              totalRevenue={totalRevenue}
+              totalOrders={totalOrders}
+              rankedProducts={rankedAll}
+              onUpdateStock={(id, delta) => {
+                setProducts((prev) =>
+                  prev.map((p) =>
+                    p.id === id ? { ...p, stock: Math.max(0, p.stock + delta) } : p,
+                  ),
+                );
+              }}
+              onExit={() => navigateTo('home')}
+              onGoPortal={() => navigateTo('admin-portal')}
+            />
+          )}
 
-            {/* Price + Add to Cart */}
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-              <div className="font-display text-2xl font-bold text-[#11111F]">
-                {formatINR(unitPrice)}
-              </div>
+          {page === 'support' && (
+            <SupportView
+              pipelineStage={pipelineStage}
+              ticket={ticket}
+              onSubmit={handleSubmitSupport}
+            />
+          )}
 
-              <button
-                type="button"
-                onClick={handleAddToCart}
-                className={`inline-flex items-center gap-1.5 rounded-[8px] border-2 border-[#11111F] px-4 py-2 font-mono text-xs font-bold brutal-shadow-sm transition-transform hover:-translate-y-0.5 cursor-pointer ${
-                  addedFeedback
-                    ? 'bg-[#00B86B] text-[#11111F]'
-                    : 'bg-[#FF6B2B] text-[#11111F]'
-                }`}
-              >
-                {addedFeedback ? (
-                  <>
-                    <Check className="h-3.5 w-3.5" />
-                    Added!
-                  </>
-                ) : (
-                  <>
-                    <ShoppingBag className="h-3.5 w-3.5" />
-                    Add to Cart
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-        </div>
+          {page === 'profile' && (
+            <ProfileView
+              user={user}
+              orders={orders}
+              onNavigate={navigateTo}
+              onLogout={() => {
+                setUser(null);
+                showToast('Signed out');
+                navigateTo('home');
+              }}
+            />
+          )}
 
-        {/* Scoped Cart Drawer Backdrop (inside WebsitePreviewFrame only) */}
-        {drawerOpen && (
-          <div
-            className="absolute inset-0 z-20 bg-[#11111F]/45"
-            onClick={() => setDrawerOpen(false)}
-          />
-        )}
+          {(page === 'story' || page === 'shipping' || page === 'terms') && (
+            <StaticEditorialView page={page} />
+          )}
+        </main>
 
-        {/* Scoped Slide-Over Cart Drawer */}
-        <aside
-          aria-label="Shopping cart drawer"
-          className={`absolute inset-y-0 right-0 z-30 flex w-[280px] max-w-[90%] flex-col border-l-2 border-[#11111F] bg-white transition-transform duration-200 ease-out ${
-            drawerOpen ? 'translate-x-0' : 'translate-x-full'
-          }`}
-        >
-          <div className="flex items-center justify-between border-b-2 border-[#11111F] bg-[#11111F] px-3.5 py-2.5 text-[#F4F1EA]">
-            <span className="font-mono text-xs font-bold uppercase">
-              Cart ({cartCount})
-            </span>
-            <button
-              type="button"
-              onClick={() => setDrawerOpen(false)}
-              aria-label="Close cart"
-              className="rounded p-0.5 text-white/80 hover:text-[#FFD426] cursor-pointer"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-
-          <div
-            data-lenis-prevent
-            className="flex-1 space-y-2.5 overflow-y-auto p-3"
-          >
-            {checkoutDone && (
-              <div className="rounded-[8px] border-2 border-[#11111F] bg-[#00B86B] p-2.5 font-mono text-[11px] font-bold text-[#11111F]">
-                Demo order placed! Zero charge processed.
-              </div>
-            )}
-
-            {cart.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-12 text-center text-[#4A4A5E]">
-                <ShoppingBag className="h-7 w-7 opacity-40" />
-                <p className="mt-2 font-mono text-xs font-semibold">
-                  Your bag is empty
-                </p>
-              </div>
-            ) : (
-              cart.map((item) => (
-                <div
-                  key={item.key}
-                  className="rounded-[8px] border-2 border-[#11111F] bg-[#F4F1EA] p-2.5"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="truncate font-display text-xs font-bold">
-                        {item.name}
-                      </div>
-                      <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[10px] text-[#4A4A5E]">
-                        <span
-                          className="h-2.5 w-2.5 rounded-full border border-[#11111F]"
-                          style={{ backgroundColor: item.colorHex }}
-                        />
-                        <span>
-                          {item.colorName} · {item.size}
-                        </span>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => removeItem(item.key)}
-                      aria-label={`Remove ${item.name}`}
-                      className="text-[#4A4A5E] hover:text-[#FF3358] cursor-pointer"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-
-                  <div className="mt-2 flex items-center justify-between">
-                    <div className="inline-flex items-center gap-1 rounded border border-[#11111F] bg-white">
-                      <button
-                        type="button"
-                        onClick={() => updateQty(item.key, -1)}
-                        aria-label="Decrease quantity"
-                        className="px-1.5 py-0.5 hover:bg-[#EAE5DA] cursor-pointer"
-                      >
-                        <Minus className="h-3 w-3" />
-                      </button>
-                      <span className="min-w-[18px] text-center font-mono text-[11px] font-bold">
-                        {item.qty}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => updateQty(item.key, 1)}
-                        aria-label="Increase quantity"
-                        className="px-1.5 py-0.5 hover:bg-[#EAE5DA] cursor-pointer"
-                      >
-                        <Plus className="h-3 w-3" />
-                      </button>
-                    </div>
-                    <span className="font-mono text-xs font-bold">
-                      {formatINR(item.price * item.qty)}
-                    </span>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-
-          <div className="border-t-2 border-[#11111F] bg-[#F4F1EA] p-3">
-            <div className="mb-2 flex items-center justify-between font-mono text-xs font-bold">
-              <span>Subtotal</span>
-              <span>{formatINR(subtotal)}</span>
-            </div>
-            <button
-              type="button"
-              disabled={cart.length === 0}
-              onClick={handleDemoCheckout}
-              className={`w-full rounded-[8px] border-2 border-[#11111F] py-2 font-mono text-xs font-bold uppercase transition-colors ${
-                cart.length === 0
-                  ? 'cursor-not-allowed bg-[#EAE5DA] text-[#4A4A5E]/50'
-                  : 'cursor-pointer bg-[#FFD426] text-[#11111F] hover:bg-[#FF6B2B]'
-              }`}
-            >
-              Demo checkout
-            </button>
-          </div>
-        </aside>
+        <AnimerchFooter
+          onFilterCategories={(cats, title) => {
+            setCatalogFilter({
+              kind: 'categories',
+              categories: cats,
+              title,
+              eyebrow: 'COLLECTION',
+            });
+            navigateTo('catalog');
+          }}
+          onSelectBestSellers={() => {
+            setCatalogFilter({
+              kind: 'best-sellers',
+              title: 'BEST SELLERS',
+              eyebrow: 'TOP RATED',
+            });
+            navigateTo('catalog');
+          }}
+          onNavigate={navigateTo}
+          onOpenCart={() => setCartOpen(true)}
+        />
       </div>
-    </WebsitePreviewFrame>
+
+      {/* Scoped Product Detail Modal */}
+      {selectedProduct && (
+        <ProductDetailModal
+          product={selectedProduct}
+          onClose={() => setSelectedProductId(null)}
+          onAddToCart={handleAddToCart}
+        />
+      )}
+
+      {/* Scoped Slide-Over Cart Drawer */}
+      <CartDrawer
+        open={cartOpen}
+        items={cart}
+        products={products}
+        lastOrderId={lastOrderId}
+        onClose={() => setCartOpen(false)}
+        onUpdateQty={(key, delta) => {
+          setCart((prev) =>
+            prev
+              .map((item) => {
+                if (item.key !== key) return item;
+                const prod = products.find((p) => p.id === item.productId);
+                const maxQty = prod ? prod.stock : 99;
+                const nextQty = Math.min(maxQty, item.quantity + delta);
+                return nextQty > 0 ? { ...item, quantity: nextQty } : null;
+              })
+              .filter((x): x is CartItem => x !== null),
+          );
+        }}
+        onRemove={(key) => setCart((prev) => prev.filter((i) => i.key !== key))}
+        onCheckout={handleCheckout}
+      />
+
+      {/* Scoped Toast */}
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none absolute bottom-3 right-3 z-50 rounded-md bg-black px-3 py-1.5 font-mono text-[10px] font-bold text-white shadow-lg"
+        >
+          {toast}
+        </div>
+      )}
+    </div>
   );
 }
