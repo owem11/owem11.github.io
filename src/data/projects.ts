@@ -1,0 +1,222 @@
+export type SimKey =
+  | 'deepfake'
+  | 'nirvana'
+  | 'raycast'
+  | 'mediahub'
+  | 'typing'
+  | 'animerch'
+  | 'more';
+
+export type PrimaryType = 'app' | 'website';
+
+export interface ProjectItem {
+  id: string;
+  serial: string;
+  title: string;
+  navLabel: string;
+  shortPitch: string;
+  description: string;
+  color: string;
+  textColor: string;
+  stack: string[];
+  isFeatured: boolean;
+  primaryType: PrimaryType;
+  simKey: SimKey;
+  repoUrl: string;
+  demoUrl?: string;
+  previewImageUrl?: string;
+  coldStartNote?: string;
+  version: string;
+  year: string;
+}
+
+export interface ExtraRepo {
+  id: string;
+  name: string;
+  summary: string;
+  stack: string[];
+  year: string;
+  primaryType: PrimaryType;
+  repoUrl: string;
+  demoUrl?: string;
+}
+
+export const MORE_CARTRIDGE_META = {
+  id: 'more',
+  serial: 'OWEM-BAY',
+  title: 'More Cartridges & Archive',
+  navLabel: 'More',
+  shortPitch: 'Overflow storage box holding bonus rigs, experiments, and archived repos.',
+  color: '#38BDF8',
+  textColor: '#11111F',
+} as const;
+
+export const projects: ProjectItem[] = [
+  {
+    id: 'deepfake',
+    serial: 'OWEM-01',
+    title: 'Multimodal Deepfake Detection',
+    navLabel: 'Deepfake',
+    shortPitch: 'Audio-visual forensic pipeline flagging manipulated speech and facial artifacts.',
+    description:
+      'Dual-stream deep learning detector combining spatial frame forensics and spectral audio cues to score authenticity across video clips with explainable confidence breakdowns.',
+    color: '#FF3358',
+    textColor: '#FFFFFF',
+    stack: ['Python', 'PyTorch', 'XceptionNet', 'LSTM', 'ResNet-18'],
+    isFeatured: true,
+    primaryType: 'website',
+    simKey: 'deepfake',
+    repoUrl: 'https://github.com/owem11',
+    demoUrl: undefined,
+    coldStartNote: 'Full PyTorch inference runs on a cold-starting API container; interactive demo simulates frame + spectrogram scoring client-side.',
+    version: 'v1.4',
+    year: '2026',
+  },
+  {
+    id: 'nirvana',
+    serial: 'OWEM-02',
+    title: 'Nirvana Lucid Control',
+    navLabel: 'Nirvana',
+    shortPitch: 'Desktop companion utility for ANC modes, 3-band EQ presets, and battery telemetry.',
+    description:
+      'Native-style neuro-audio control deck pairing Bluetooth status telemetry, noise-control switching, live waveforms, and audible 3-band EQ shaping.',
+    color: '#5B3DF5',
+    textColor: '#FFFFFF',
+    stack: ['Python', 'PyQt6', 'Bluetooth RFCOMM', 'Fast Pair', 'Windows 11'],
+    isFeatured: true,
+    primaryType: 'app',
+    simKey: 'nirvana',
+    repoUrl: 'https://github.com/owem11',
+    demoUrl: undefined,
+    coldStartNote: 'Zero backend required — audio synthesis and EQ execute natively in the browser.',
+    version: 'v2.0',
+    year: '2026',
+  },
+  {
+    id: 'mediahub',
+    serial: 'OWEM-03',
+    title: 'MediaHub',
+    navLabel: 'MediaHub',
+    shortPitch: 'Unified mobile library app to discover, track, and chat over media collections.',
+    description:
+      'Cross-source media hub supporting extension filtering, synced watchlists, inline title details, chat threads, and real-time push alerts.',
+    color: '#00A6B8',
+    textColor: '#FFFFFF',
+    stack: ['Kotlin', 'Android', 'Supabase', 'TMDB', 'FCM'],
+    isFeatured: true,
+    primaryType: 'app',
+    simKey: 'mediahub',
+    repoUrl: 'https://github.com/owem11',
+    demoUrl: undefined,
+    coldStartNote: 'Ships with instant offline sample data and simulated push notifications.',
+    version: 'v1.8',
+    year: '2026',
+  },
+  {
+    id: 'animerch',
+    serial: 'OWEM-04',
+    title: 'Animerch',
+    navLabel: 'Animerch',
+    shortPitch: 'Stylized anime streetwear storefront concept with interactive cart flows.',
+    description:
+      'Frontend e-commerce showcase featuring drop-based collections, colorway previews, size selection, and a scoped slide-over shopping bag.',
+    color: '#FF6B2B',
+    textColor: '#11111F',
+    stack: ['React', 'Node.js', 'Express', 'MongoDB', 'Tailwind CSS'],
+    isFeatured: true,
+    primaryType: 'website',
+    simKey: 'animerch',
+    repoUrl: 'https://github.com/owem11',
+    demoUrl: undefined,
+    coldStartNote: 'Static frontend catalog with interactive local cart state.',
+    version: 'v1.2',
+    year: '2026',
+  },
+  {
+    id: 'raycast',
+    serial: 'OWEM-05',
+    title: 'RayCasting01',
+    navLabel: 'RayCast',
+    shortPitch: 'Real-time 2.5D DDA raycasting engine rendered straight onto a canvas.',
+    description:
+      'From-scratch software raycaster inspired by classic corridor engines, implementing grid-traversal DDA rays, procedural wall shading, distance fog, and minimap visibility cones.',
+    color: '#00B86B',
+    textColor: '#11111F',
+    stack: ['Python', 'Pygame', 'Raycasting', '2.5D Engine'],
+    isFeatured: true,
+    primaryType: 'app',
+    simKey: 'raycast',
+    repoUrl: 'https://github.com/owem11',
+    demoUrl: undefined,
+    coldStartNote: 'Runs 100% client-side. Click the viewport to capture WASD / arrow controls.',
+    version: 'v1.2',
+    year: '2026',
+  },
+  {
+    id: 'typing',
+    serial: 'OWEM-06',
+    title: 'typing-master',
+    navLabel: 'Typing',
+    shortPitch: 'Snappy keyboard speed trainer with live WPM, accuracy, and streak telemetry.',
+    description:
+      'Minimalist typing lab engineered for crisp keystroke latency, character-level error highlighting, timed drills, and immediate post-run performance readouts.',
+    color: '#E5A00D',
+    textColor: '#11111F',
+    stack: ['React', 'JavaScript', 'CSS3'],
+    isFeatured: false,
+    primaryType: 'website',
+    simKey: 'typing',
+    repoUrl: 'https://github.com/owem11',
+    demoUrl: undefined,
+    coldStartNote: '100% client-side. Click the test panel to capture keystrokes without hijacking page scroll.',
+    version: 'v1.5',
+    year: '2026',
+  },
+];
+
+export const extraRepos: ExtraRepo[] = [
+  {
+    id: 'gdsc-gbu',
+    name: 'GDSC GBU',
+    summary: 'Community web portal and event hub built for Google Developer Student Clubs at GBU.',
+    stack: ['React', 'JavaScript', 'CSS'],
+    year: '2023',
+    primaryType: 'website',
+    repoUrl: 'https://github.com/owem11',
+  },
+  {
+    id: 'pygame-ii',
+    name: 'Pygame-II',
+    summary: '2D arcade experiments exploring sprite animation, collision math, and fixed game loops.',
+    stack: ['Python', 'Pygame'],
+    year: '2023',
+    primaryType: 'app',
+    repoUrl: 'https://github.com/owem11',
+  },
+  {
+    id: 'minor-project',
+    name: 'MinorProject',
+    summary: 'Academic full-stack prototype integrating data pipelines with a clean student dashboard.',
+    stack: ['Python', 'Web', 'SQL'],
+    year: '2023',
+    primaryType: 'website',
+    repoUrl: 'https://github.com/owem11',
+  },
+  {
+    id: 'dxb-decor',
+    name: 'DXB Decor',
+    summary: 'Responsive interior-design showcase site with curated lookbook galleries and inquiry flow.',
+    stack: ['HTML', 'CSS', 'JavaScript'],
+    year: '2022',
+    primaryType: 'website',
+    repoUrl: 'https://github.com/owem11',
+  },
+];
+
+export function getFeaturedProjects(): ProjectItem[] {
+  return projects.filter((p) => p.isFeatured);
+}
+
+export function getOverflowProjects(): ProjectItem[] {
+  return projects.filter((p) => !p.isFeatured);
+}
