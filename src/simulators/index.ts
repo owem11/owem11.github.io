@@ -66,11 +66,13 @@ export function SimulatorHost({
   const LazySim = SIMULATOR_REGISTRY[simKey];
   if (!LazySim) return null;
 
+  const isMore = simKey === 'more';
   const fallback = createElement(
     'div',
     {
-      className:
-        'paper-grid flex h-full min-h-[480px] flex-1 flex-col items-center justify-center p-8 text-center lg:min-h-[min(74vh,680px)]',
+      className: isMore
+        ? 'paper-grid flex min-h-[480px] flex-1 flex-col items-center justify-center p-8 text-center lg:min-h-[min(74vh,680px)]'
+        : 'paper-grid flex h-full min-h-0 flex-1 flex-col items-center justify-center p-8 text-center',
     },
     createElement(
       'div',

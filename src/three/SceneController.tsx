@@ -85,6 +85,80 @@ function getNavbarHeight(): number {
   return el ? el.getBoundingClientRect().height : 64;
 }
 
+function applyProjectedOverlay(
+  handle: {
+    wrapEl: HTMLDivElement | null;
+    clipEl: HTMLDivElement | null;
+    scaleEl: HTMLDivElement | null;
+    color: string;
+  },
+  activeGroup: THREE.Group,
+  persp: THREE.PerspectiveCamera,
+  canvasRect: DOMRect,
+  cornerVec: THREE.Vector3,
+  domOpacity: number,
+) {
+  const { wrapEl, clipEl, scaleEl, color } = handle;
+  if (!wrapEl || !clipEl || !scaleEl) return;
+
+  const wrapRect = wrapEl.getBoundingClientRect();
+  const vw = wrapRect.width || document.documentElement.clientWidth || canvasRect.width;
+  const vh = canvasRect.height || window.innerHeight;
+  if (vw <= 0 || vh <= 0 || canvasRect.width <= 0 || canvasRect.height <= 0) return;
+
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+
+  for (let i = 0; i < 4; i += 1) {
+    cornerVec.copy(SCREEN_CORNERS_LOCAL[i]);
+    cornerVec.applyMatrix4(activeGroup.matrixWorld).project(persp);
+    const px = canvasRect.left + (cornerVec.x * 0.5 + 0.5) * canvasRect.width;
+    const py = canvasRect.top + (-cornerVec.y * 0.5 + 0.5) * canvasRect.height;
+    const lx = px - wrapRect.left;
+    const ly = py - wrapRect.top;
+    if (lx < minX) minX = lx;
+    if (lx > maxX) maxX = lx;
+    if (ly < minY) minY = ly;
+    if (ly > maxY) maxY = ly;
+  }
+
+  const rectW = Math.max(0, maxX - minX);
+  const rectH = Math.max(0, maxY - minY);
+  const cx = (minX + maxX) / 2;
+  const cy = (minY + maxY) / 2;
+
+  const top = Math.max(0, minY);
+  const right = Math.max(0, vw - maxX);
+  const bottom = Math.max(0, vh - maxY);
+  const left = Math.max(0, minX);
+  const domScale = Math.min(1, rectW / vw, rectH / vh);
+
+  wrapEl.style.pointerEvents = 'none';
+
+  clipEl.style.position = 'absolute';
+  clipEl.style.top = '0px';
+  clipEl.style.left = '0px';
+  clipEl.style.width = `${vw}px`;
+  clipEl.style.height = `${vh}px`;
+  clipEl.style.overflow = 'hidden';
+  clipEl.style.backgroundColor = color;
+  clipEl.style.clipPath = `inset(${top.toFixed(2)}px ${right.toFixed(2)}px ${bottom.toFixed(2)}px ${left.toFixed(2)}px)`;
+  clipEl.style.visibility = 'visible';
+  clipEl.style.pointerEvents = 'none';
+  clipEl.style.opacity = domOpacity.toFixed(4);
+
+  scaleEl.style.position = 'absolute';
+  scaleEl.style.top = '0px';
+  scaleEl.style.left = '0px';
+  scaleEl.style.width = `${vw}px`;
+  scaleEl.style.height = `${vh}px`;
+  scaleEl.style.overflow = 'hidden';
+  scaleEl.style.transformOrigin = '50% 50%';
+  scaleEl.style.transform = `translate3d(${(cx - vw / 2).toFixed(3)}px, ${(cy - vh / 2).toFixed(3)}px, 0) scale(${domScale.toFixed(5)})`;
+}
+
 export function SceneController({
   bridgeRef,
   controlsRef,
@@ -412,8 +486,16 @@ export function SceneController({
       return;
     }
 
-    const vw = window.innerWidth || size.width;
-    const vh = window.innerHeight || size.height;
+    // Measure exact rendered canvas rect (excludes Windows vertical scrollbar!)
+    const canvasRect = dom.getBoundingClientRect();
+    const vw = canvasRect.width || document.documentElement.clientWidth || size.width;
+    const vh = canvasRect.height || window.innerHeight || size.height;
+    const exactAspect = vw / Math.max(vh, 1);
+    if (Math.abs(persp.aspect - exactAspect) > 0.0005) {
+      persp.aspect = exactAspect;
+      persp.updateProjectionMatrix();
+    }
+
     const navH = getNavbarHeight();
     const availH = Math.max(200, vh - navH);
 
@@ -572,62 +654,16 @@ export function SceneController({
       return;
     }
 
-    // Exact wrapRef-local projection with fixed vw x vh scale box (no inflated dimensions!)
-    if (domHandle?.wrapEl && domHandle.clipEl && domHandle.scaleEl) {
-      const wrapRect = domHandle.wrapEl.getBoundingClientRect();
-
-      let minX = Infinity;
-      let maxX = -Infinity;
-      let minY = Infinity;
-      let maxY = -Infinity;
-
-      for (let i = 0; i < 4; i += 1) {
-        s.cornerVec.copy(SCREEN_CORNERS_LOCAL[i]);
-        s.cornerVec.applyMatrix4(activeGroup.matrixWorld).project(persp);
-        const px = (s.cornerVec.x * 0.5 + 0.5) * vw;
-        const py = (-s.cornerVec.y * 0.5 + 0.5) * vh;
-        const lx = px - wrapRect.left;
-        const ly = py - wrapRect.top;
-        if (lx < minX) minX = lx;
-        if (lx > maxX) maxX = lx;
-        if (ly < minY) minY = ly;
-        if (ly > maxY) maxY = ly;
-      }
-
-      const rectW = Math.max(0, maxX - minX);
-      const rectH = Math.max(0, maxY - minY);
-      const cx = (minX + maxX) / 2;
-      const cy = (minY + maxY) / 2;
-
-      const top = Math.max(0, minY);
-      const right = Math.max(0, vw - maxX);
-      const bottom = Math.max(0, vh - maxY);
-      const left = Math.max(0, minX);
-      const domScale = Math.min(1, rectW / vw, rectH / vh);
-
-      const { wrapEl, clipEl, scaleEl, color } = domHandle;
-      wrapEl.style.pointerEvents = 'none';
-
-      clipEl.style.position = 'absolute';
-      clipEl.style.top = '0px';
-      clipEl.style.left = '0px';
-      clipEl.style.width = `${vw}px`;
-      clipEl.style.height = `${vh}px`;
-      clipEl.style.overflow = 'hidden';
-      clipEl.style.backgroundColor = color;
-      clipEl.style.clipPath = `inset(${top.toFixed(1)}px ${right.toFixed(1)}px ${bottom.toFixed(1)}px ${left.toFixed(1)}px)`;
-      clipEl.style.visibility = 'visible';
-      clipEl.style.pointerEvents = 'none';
-      clipEl.style.opacity = domOpacity.toFixed(4);
-
-      scaleEl.style.position = 'absolute';
-      scaleEl.style.top = '0px';
-      scaleEl.style.left = '0px';
-      scaleEl.style.width = `${vw}px`;
-      scaleEl.style.height = `${vh}px`;
-      scaleEl.style.overflow = 'hidden';
-      scaleEl.style.transformOrigin = '50% 50%';
-      scaleEl.style.transform = `translate3d(${(cx - vw / 2).toFixed(1)}px, ${(cy - vh / 2).toFixed(1)}px, 0) scale(${domScale.toFixed(4)})`;
+    // Shared wrapEl-local projection using canvasRect (zero scrollbar left-shift!)
+    if (domHandle) {
+      applyProjectedOverlay(
+        domHandle,
+        activeGroup,
+        persp,
+        canvasRect,
+        s.cornerVec,
+        domOpacity,
+      );
     }
   });
 

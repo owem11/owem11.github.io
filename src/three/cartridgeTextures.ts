@@ -56,7 +56,10 @@ const bundleMetaMap = new Map<string, { meta: CartridgeMeta; slotLabel: string; 
 const previewImageCache = new Map<string, HTMLImageElement>();
 let nameplateCache: { texture: THREE.CanvasTexture; canvas: HTMLCanvasElement } | null = null;
 let fontsReadyBound = false;
-let lastRefWidth = typeof window !== 'undefined' ? Math.max(window.innerWidth, 1280) : 1440;
+let lastRefWidth =
+  typeof document !== 'undefined'
+    ? Math.max(document.documentElement.clientWidth || window.innerWidth, 1280)
+    : 1440;
 
 export function toCartridgeMeta(
   item: ProjectItem | typeof MORE_CARTRIDGE_META,
@@ -486,204 +489,290 @@ function drawSimulatorInterior(
 
   switch (meta.simKey) {
     case 'nirvana': {
-      // Dark #0B0D14 matching NirvanaSim resting state accurately
-      ctx.fillStyle = '#0B0D14';
-      ctx.fillRect(x, y + barH, w, h - barH);
-      const glow = ctx.createRadialGradient(x + w * 0.5, y + h * 0.34, 18, x + w * 0.5, y + h * 0.34, 280);
-      glow.addColorStop(0, 'rgba(91,61,245,0.34)');
-      glow.addColorStop(1, 'rgba(11,13,20,0)');
-      ctx.fillStyle = glow;
-      ctx.fillRect(x, y + barH, w, h - barH);
+      // Exact mirror of new Light (Pure White & Zinc White) Nirvana Lucid Control Overview screen
+      const sy = y + barH;
+      const sh = h - barH;
+      ctx.fillStyle = '#F3F4F7';
+      ctx.fillRect(x, sy, w, sh);
 
-      // Top row: Connected pill | glassmorphic Preview audio notch | Output dropdown
-      ctx.fillStyle = 'rgba(255,255,255,0.08)';
-      roundRect(ctx, bx, by, 232, 34, 17);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.16)';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-      ctx.fillStyle = '#00E676';
-      ctx.beginPath();
-      ctx.arc(bx + 16, by + 17, 4.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#E2E8F0';
-      ctx.font = `600 11px ${MONO_FONT}`;
-      ctx.fillText('boAt Nirvana Lucid · Connected', bx + 28, by + 17);
+      // 1. Thin light top preview switcher bar (#E4E7EE)
+      const swH = 26;
+      ctx.fillStyle = '#E4E7EE';
+      ctx.fillRect(x, sy, w, swH);
+      ctx.fillStyle = '#DFE3EB';
+      ctx.fillRect(x, sy + swH - 1, w, 1);
 
-      // Center glass notch
-      const notchW = 280;
-      const notchX = bx + bw / 2 - notchW / 2;
-      ctx.fillStyle = 'rgba(255,255,255,0.12)';
-      roundRect(ctx, notchX, by, notchW, 34, 17);
+      ctx.fillStyle = '#DCF7E6';
+      roundRect(ctx, x + 12, sy + 5, 76, 16, 4);
       ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      ctx.strokeStyle = '#16C65B';
+      ctx.lineWidth = 1.2;
       ctx.stroke();
-      ctx.fillStyle = '#5B3DF5';
-      roundRect(ctx, notchX + 6, by + 5, 106, 24, 12);
-      ctx.fill();
-      ctx.fillStyle = '#FFFFFF';
-      ctx.font = `700 11px ${MONO_FONT}`;
-      ctx.fillText('▶ Preview audio', notchX + 14, by + 17);
-      ctx.fillStyle = '#E2E8F0';
-      ctx.font = `500 12px ${BODY_FONT}`;
-      ctx.fillText('Midnight Drive', notchX + 124, by + 17);
-
-      // Output dropdown right
-      ctx.fillStyle = 'rgba(255,255,255,0.08)';
-      roundRect(ctx, bx + bw - 196, by, 196, 34, 9);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.16)';
-      ctx.stroke();
-      ctx.fillStyle = '#E2E8F0';
-      ctx.font = `600 11px ${MONO_FONT}`;
-      ctx.fillText('boAt Nirvana... ▾', bx + bw - 178, by + 17);
-
-      // Middle DSP Waveform box (~24% height) — calm resting wave
-      const wy = by + 52;
-      const wh = Math.round(bh * 0.25);
-      ctx.fillStyle = 'rgba(255,255,255,0.04)';
-      roundRect(ctx, bx, wy, bw, wh, 12);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.1)';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-      ctx.fillStyle = 'rgba(255,255,255,0.55)';
-      ctx.font = `600 11px ${MONO_FONT}`;
-      ctx.fillText('DSP Stage · Balanced EQ', bx + 16, wy + 18);
+      ctx.fillStyle = '#0B0C0F';
+      ctx.font = `600 9px ${MONO_FONT}`;
+      ctx.fillText('Desktop App', x + 20, sy + 13);
+      ctx.fillStyle = '#5C6372';
+      ctx.fillText('Taskbar Flyout   Dynamic Notch', x + 98, sy + 13);
       ctx.textAlign = 'right';
-      ctx.fillText('SILENT PREVIEW', bx + bw - 16, wy + 18);
+      ctx.fillText('Audio: OFF   Dark', x + w - 14, sy + 13);
       ctx.textAlign = 'left';
 
-      // Baseline + calm low-amplitude resting waves
-      const waveMidY = wy + wh * 0.6;
-      ctx.strokeStyle = 'rgba(255,255,255,0.08)';
-      ctx.beginPath();
-      ctx.moveTo(bx + 16, waveMidY);
-      ctx.lineTo(bx + bw - 16, waveMidY);
-      ctx.stroke();
+      // 2. Light app window title bar (#ECEEF2)
+      const tbY = sy + swH;
+      const tbH = 28;
+      ctx.fillStyle = '#ECEEF2';
+      ctx.fillRect(x, tbY, w, tbH);
+      ctx.fillStyle = '#DFE3EB';
+      ctx.fillRect(x, tbY + tbH - 1, w, 1);
 
-      [
-        { col: 'rgba(91,61,245,0.85)', amp: 10, freq: 3.0, shift: 0, lw: 2.8 },
-        { col: 'rgba(56,189,248,0.6)', amp: 7, freq: 4.4, shift: 1.4, lw: 2 },
-      ].forEach((wv) => {
-        ctx.strokeStyle = wv.col;
-        ctx.lineWidth = wv.lw;
-        ctx.beginPath();
-        for (let wx = 0; wx <= bw - 32; wx += 8) {
-          const n = wx / (bw - 32);
-          const env = Math.sin(n * Math.PI);
-          const py = waveMidY + Math.sin(n * Math.PI * wv.freq + wv.shift) * wv.amp * env;
-          if (wx === 0) ctx.moveTo(bx + 16 + wx, py);
-          else ctx.lineTo(bx + 16 + wx, py);
+      ctx.fillStyle = '#16C65B';
+      roundRect(ctx, x + 12, tbY + 6, 16, 16, 4);
+      ctx.fill();
+      ctx.fillStyle = '#0B0C0F';
+      ctx.font = `700 8px ${MONO_FONT}`;
+      ctx.fillText('NL', x + 14.5, tbY + 14.5);
+
+      ctx.fillStyle = '#111318';
+      ctx.font = `600 11px ${BODY_FONT}`;
+      ctx.fillText('Nirvana Lucid Control', x + 36, tbY + 14);
+      ctx.fillStyle = '#DCEFFB';
+      roundRect(ctx, x + 158, tbY + 7, 36, 14, 3);
+      ctx.fill();
+      ctx.strokeStyle = '#82C8FA';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = '#0284C7';
+      ctx.font = `700 8px ${MONO_FONT}`;
+      ctx.fillText('DEMO', x + 166, tbY + 14);
+
+      // 3. Left #ECEEF2 sidebar
+      const sideY = tbY + tbH;
+      const sideW = 148;
+      const sideH = h - sideY + y;
+      ctx.fillStyle = '#ECEEF2';
+      ctx.fillRect(x, sideY, sideW, sideH);
+      ctx.fillStyle = '#DFE3EB';
+      ctx.fillRect(x + sideW - 1, sideY, 1, sideH);
+
+      ctx.fillStyle = '#808796';
+      ctx.font = `700 8px ${MONO_FONT}`;
+      ctx.fillText('CONTROL', x + 14, sideY + 18);
+
+      const navLabels = ['Overview', 'Modes', 'Sound EQ', 'Personalise', 'Protocol Lab'];
+      navLabels.forEach((lbl, idx) => {
+        const ny = sideY + 32 + idx * 30;
+        if (idx === 0) {
+          ctx.fillStyle = '#DCF7E6';
+          roundRect(ctx, x + 10, ny, sideW - 20, 24, 6);
+          ctx.fill();
+          ctx.strokeStyle = '#16C65B';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
         }
-        ctx.stroke();
+        ctx.fillStyle = idx === 0 ? '#16C65B' : '#5C6372';
+        ctx.beginPath();
+        ctx.arc(x + 22, ny + 12, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = idx === 0 ? '#111318' : '#5C6372';
+        ctx.font = `${idx === 0 ? '600' : '500'} 11px ${BODY_FONT}`;
+        ctx.fillText(lbl, x + 32, ny + 12);
       });
 
-      // Control row: Battery L 88% / Case 64% / R 85% + ANC segmented pills
-      const cy = wy + wh + 18;
-      const ch = 76;
-      ctx.fillStyle = 'rgba(255,255,255,0.05)';
-      roundRect(ctx, bx, cy, bw * 0.46, ch, 11);
+      // Bottom sidebar white Demo Mode card
+      const dmY = sideY + sideH - 68;
+      ctx.fillStyle = '#FFFFFF';
+      roundRect(ctx, x + 10, dmY, sideW - 20, 56, 8);
       ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+      ctx.strokeStyle = '#DFE3EB';
+      ctx.lineWidth = 1.2;
       ctx.stroke();
-      [['L', 88], ['Case', 64], ['R', 85]].forEach(([lbl, pct], idx) => {
-        const colW = (bw * 0.46 - 48) / 3;
-        const px = bx + 16 + idx * (colW + 8);
-        ctx.fillStyle = 'rgba(255,255,255,0.65)';
-        ctx.font = `600 11px ${MONO_FONT}`;
-        ctx.fillText(String(lbl), px, cy + 26);
-        ctx.textAlign = 'right';
-        ctx.fillStyle = '#FFFFFF';
-        ctx.font = `700 13px ${MONO_FONT}`;
-        ctx.fillText(`${pct}%`, px + colW, cy + 26);
-        ctx.textAlign = 'left';
-        ctx.fillStyle = 'rgba(255,255,255,0.12)';
-        roundRect(ctx, px, cy + 44, colW, 8, 4);
-        ctx.fill();
-        ctx.fillStyle = '#00E676';
-        roundRect(ctx, px, cy + 44, colW * (Number(pct) / 100), 8, 4);
-        ctx.fill();
-      });
-
-      const ax = bx + bw * 0.49;
-      const aw = bw * 0.51;
-      ctx.fillStyle = 'rgba(255,255,255,0.05)';
-      roundRect(ctx, ax, cy, aw, ch, 11);
+      ctx.fillStyle = '#38BDF8';
+      ctx.beginPath();
+      ctx.arc(x + 22, dmY + 16, 3.5, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+      ctx.fillStyle = '#111318';
+      ctx.font = `600 10px ${BODY_FONT}`;
+      ctx.fillText('Demo Mode', x + 30, dmY + 16);
+      ctx.fillStyle = '#F1F3F6';
+      roundRect(ctx, x + 18, dmY + 30, sideW - 36, 18, 4);
+      ctx.fill();
+      ctx.strokeStyle = '#D5DBE5';
+      ctx.lineWidth = 1;
       ctx.stroke();
-      ctx.fillStyle = 'rgba(0,0,0,0.35)';
-      roundRect(ctx, ax + 12, cy + 12, aw - 24, 34, 8);
-      ctx.fill();
-      ['ANC', 'Ambient', 'SpeakThru', 'Off'].forEach((m, idx) => {
-        const pw = (aw - 32) / 4;
-        ctx.fillStyle = idx === 0 ? '#5B3DF5' : 'transparent';
-        roundRect(ctx, ax + 16 + idx * pw, cy + 16, pw - 2, 26, 6);
-        ctx.fill();
-        ctx.fillStyle = idx === 0 ? '#FFFFFF' : 'rgba(255,255,255,0.62)';
-        ctx.font = `700 11px ${MONO_FONT}`;
-        ctx.textAlign = 'center';
-        ctx.fillText(m, ax + 16 + idx * pw + (pw - 2) / 2, cy + 29);
-      });
+      ctx.fillStyle = '#111318';
+      ctx.font = `600 9px ${BODY_FONT}`;
       ctx.textAlign = 'center';
-      ctx.fillStyle = 'rgba(255,255,255,0.55)';
-      ctx.font = `500 10px ${MONO_FONT}`;
-      ctx.fillText('Adaptive noise cancellation · -38 dB', ax + aw / 2, cy + 61);
+      ctx.fillText('Reconnect', x + sideW / 2, dmY + 39);
       ctx.textAlign = 'left';
 
-      // Bottom row: 5 compact short horizontal EQ cards (~19% height, NOT tall towers!)
-      const ey = cy + ch + 18;
-      const eh = Math.round(bh * 0.22);
-      const eqW = (bw - 40) / 5;
-      const presets = [
-        { name: 'Balanced', db: '0/0/0 dB', path: [0, 0.05, 0, -0.05, 0] },
-        { name: 'Bass Boost', db: '+9/-1/+1 dB', path: [0.85, 0.45, -0.1, 0.05, 0.1] },
-        { name: 'Vocal', db: '-3/+7/+3 dB', path: [-0.3, 0.2, 0.8, 0.3, 0.1] },
-        { name: 'Studio', db: '+2/+1/+5 dB', path: [0.2, 0.08, 0.1, 0.35, 0.45] },
-        { name: 'Late Night', db: '+4/-3/-6 dB', path: [0.42, 0.15, -0.2, -0.45, -0.68] },
+      // 4. Right main Overview area (#F3F4F7)
+      const mx = x + sideW + 20;
+      const mw = w - sideW - 40;
+      const my = sideY + 18;
+
+      ctx.fillStyle = '#111318';
+      ctx.font = `700 19px ${DISPLAY_FONT}`;
+      ctx.fillText('Overview', mx, my + 8);
+      ctx.fillStyle = '#5C6372';
+      ctx.font = `500 9.5px ${BODY_FONT}`;
+      ctx.fillText('Dual-bud RFCOMM telemetry, Fast Pair BLE case battery', mx, my + 24);
+
+      // Green SpeakThru: OFF button
+      ctx.fillStyle = '#16C65B';
+      roundRect(ctx, mx + mw - 110, my, 110, 26, 7);
+      ctx.fill();
+      ctx.fillStyle = '#0B0C0F';
+      ctx.font = `700 10px ${BODY_FONT}`;
+      ctx.textAlign = 'center';
+      ctx.fillText('SpeakThru: OFF', mx + mw - 55, my + 13);
+      ctx.textAlign = 'left';
+
+      // White Device hero card
+      const hy = my + 38;
+      ctx.fillStyle = '#FFFFFF';
+      roundRect(ctx, mx, hy, mw, 64, 10);
+      ctx.fill();
+      ctx.strokeStyle = '#DFE3EB';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      ctx.fillStyle = '#F1F3F6';
+      ctx.beginPath();
+      ctx.arc(mx + 34, hy + 32, 21, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#CDD3DF';
+      ctx.stroke();
+      // Light pearl-white trio earbud silhouette
+      ctx.fillStyle = '#ECEFF5';
+      roundRect(ctx, mx + 23, hy + 25, 22, 16, 5);
+      ctx.fill();
+      ctx.strokeStyle = '#9AA3B5';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.fillStyle = '#16C65B';
+      ctx.beginPath();
+      ctx.arc(mx + 34, hy + 33, 2, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#111318';
+      ctx.font = `700 14px ${DISPLAY_FONT}`;
+      ctx.fillText("Abhishek's Nirvana Lucid", mx + 68, hy + 22);
+      ctx.fillStyle = '#38BDF8';
+      ctx.beginPath();
+      ctx.arc(mx + 72, hy + 38, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#5C6372';
+      ctx.font = `500 9.5px ${BODY_FONT}`;
+      ctx.fillText('Demo Mode — simulated earbuds', mx + 80, hy + 38);
+      ctx.fillStyle = '#808796';
+      ctx.font = `500 9px ${MONO_FONT}`;
+      ctx.fillText('XX:XX:XX:XX:XX:XX  |  RFCOMM Ch. 3', mx + 68, hy + 52);
+
+      // White Battery Status card with 3 emerald green progress rings (84%, 92%, 79%)
+      const bty = hy + 78;
+      const bth = 166;
+      ctx.fillStyle = '#FFFFFF';
+      roundRect(ctx, mx, bty, mw, bth, 10);
+      ctx.fill();
+      ctx.strokeStyle = '#DFE3EB';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      ctx.fillStyle = '#111318';
+      ctx.font = `700 12px ${BODY_FONT}`;
+      ctx.fillText('Battery Status', mx + 14, bty + 18);
+      ctx.fillStyle = '#5C6372';
+      ctx.font = `500 8.5px ${MONO_FONT}`;
+      ctx.fillText('RFCOMM 0x0CD6 + 0x0D01  |  Case Fast Pair 0xFE2C', mx + 14, bty + 32);
+
+      // Three emerald rings with #DCE0E8 tracks & light silver/white earbud icons
+      const rings: Array<{ lbl: string; pct: number; charge?: boolean }> = [
+        { lbl: 'Left: 84%', pct: 84 },
+        { lbl: 'Case: 92%', pct: 92, charge: true },
+        { lbl: 'Right: 79%', pct: 79 },
       ];
-      presets.forEach((p, idx) => {
-        const ex = bx + idx * (eqW + 10);
-        ctx.fillStyle = idx === 0 ? 'rgba(91,61,245,0.22)' : 'rgba(255,255,255,0.04)';
-        roundRect(ctx, ex, ey, eqW, eh, 11);
+      rings.forEach((rg, idx) => {
+        const rcx = mx + ((idx + 0.5) / 3) * mw;
+        const rcy = bty + 94;
+        const rad = 36;
+        // Empty track (#DCE0E8)
+        ctx.strokeStyle = '#DCE0E8';
+        ctx.lineWidth = 6.5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(rcx, rcy, rad, -Math.PI / 2 + 0.3, Math.PI * 1.5 - 0.3);
+        ctx.stroke();
+        // Green progress arc (#16C65B)
+        const span = (Math.PI * 2 - 0.6) * (rg.pct / 100);
+        ctx.strokeStyle = '#16C65B';
+        ctx.beginPath();
+        ctx.arc(rcx, rcy, rad, -Math.PI / 2 + 0.3, -Math.PI / 2 + 0.3 + span);
+        ctx.stroke();
+        // 12 o'clock green badge
+        ctx.fillStyle = '#16C65B';
+        ctx.beginPath();
+        ctx.arc(rcx, rcy - rad, 8, 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = idx === 0 ? '#5B3DF5' : 'rgba(255,255,255,0.12)';
-        ctx.lineWidth = idx === 0 ? 2.5 : 1.5;
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 2;
         ctx.stroke();
-
-        // Mini curve
-        ctx.strokeStyle = 'rgba(255,255,255,0.14)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(ex + 12, ey + 28);
-        ctx.lineTo(ex + eqW - 12, ey + 28);
-        ctx.stroke();
-        ctx.strokeStyle = idx === 0 ? '#38BDF8' : '#A594FF';
-        ctx.lineWidth = 2.4;
-        ctx.beginPath();
-        p.path.forEach((v, pi) => {
-          const px = ex + 12 + (pi / (p.path.length - 1)) * (eqW - 24);
-          const py = ey + 28 - v * 12;
-          if (pi === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        });
-        ctx.stroke();
-
-        ctx.fillStyle = '#FFFFFF';
-        ctx.font = `700 13px ${MONO_FONT}`;
-        ctx.fillText(p.name, ex + 12, ey + eh - 34);
-        ctx.fillStyle = 'rgba(255,255,255,0.5)';
-        ctx.font = `500 10px ${MONO_FONT}`;
-        ctx.fillText(p.db, ex + 12, ey + eh - 16);
+        // Inner light pearl/silver earbud or case icon
+        ctx.fillStyle = '#ECEFF5';
+        ctx.strokeStyle = '#9AA3B5';
+        ctx.lineWidth = 1.2;
+        if (idx === 1) {
+          roundRect(ctx, rcx - 14, rcy - 11, 28, 22, 7);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#16C65B';
+          ctx.beginPath();
+          ctx.arc(rcx, rcy + 3, 2, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.beginPath();
+          ctx.arc(rcx, rcy - 4, 8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          roundRect(ctx, rcx - 3, rcy, 6, 16, 3);
+          ctx.fill();
+          ctx.stroke();
+        }
+        // Label
+        ctx.fillStyle = '#111318';
+        ctx.font = `600 11px ${BODY_FONT}`;
+        ctx.textAlign = 'center';
+        ctx.fillText(rg.lbl, rcx, bty + 148);
+        ctx.textAlign = 'left';
       });
 
-      // Tiny footer caption
-      ctx.fillStyle = 'rgba(255,255,255,0.4)';
-      ctx.font = `500 10px ${MONO_FONT}`;
-      ctx.textAlign = 'center';
-      ctx.fillText('RFCOMM Ch 3 · Fast Pair 0xFE2C · AB1562EU · Web Audio 3-band EQ', bx + bw / 2, by + bh - 6);
-      ctx.textAlign = 'left';
+      // 4 white bordered stat cards along bottom
+      const sty = bty + bth + 14;
+      const sth = Math.max(54, Math.min(72, h - (sty - y) - 18));
+      const statW = (mw - 30) / 4;
+      const stats = [
+        ['ACTIVE MODE', 'ANC', '0x0901 notif'],
+        ['SPEAKTHRU', 'OFF', '0x2003 sub 0x03'],
+        ['PARTNER ROUTE', '--', 'Dynamic 0x0D00'],
+        ['EQUALIZER', 'Local / APO', '10-band EQ'],
+      ];
+      stats.forEach(([lbl, val, sub], idx) => {
+        const sx = mx + idx * (statW + 10);
+        ctx.fillStyle = '#FFFFFF';
+        roundRect(ctx, sx, sty, statW, sth, 9);
+        ctx.fill();
+        ctx.strokeStyle = '#DFE3EB';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.fillStyle = '#808796';
+        ctx.font = `700 8px ${MONO_FONT}`;
+        ctx.fillText(lbl, sx + 10, sty + 16);
+        ctx.fillStyle = '#111318';
+        ctx.font = `700 13px ${DISPLAY_FONT}`;
+        ctx.fillText(val, sx + 10, sty + 36);
+        ctx.fillStyle = '#5C6372';
+        ctx.font = `500 8px ${MONO_FONT}`;
+        ctx.fillText(sub, sx + 10, sty + 50);
+      });
       break;
     }
 

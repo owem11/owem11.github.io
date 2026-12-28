@@ -1,578 +1,617 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  BatteryCharging,
-  Bluetooth,
-  Check,
-  ChevronDown,
-  Headphones,
-  Pause,
-  Play,
-  Speaker,
-  Volume2,
-  Waves,
-} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Moon, Sun, Volume2, VolumeX } from 'lucide-react';
 import { useSimActive } from '../hooks/useSimActive';
 import type { SimulatorProps } from './index';
-
-type AncMode = 'ANC' | 'Ambient' | 'SpeakThru' | 'Off';
-type EqPresetId = 'balanced' | 'bass' | 'vocal' | 'studio' | 'latenight';
-
-interface EqPreset {
-  id: EqPresetId;
-  name: string;
-  lowDb: number;
-  midDb: number;
-  highDb: number;
-  curve: number[]; // 7 normalized points from -1..1 for mini SVG
-}
-
-const ANC_MODES: Array<{ id: AncMode; desc: string; damp: number; spread: number }> = [
-  { id: 'ANC', desc: 'Adaptive noise cancellation · -38 dB', damp: 0.42, spread: 0.65 },
-  { id: 'Ambient', desc: 'Pass-through mics active · Natural', damp: 0.88, spread: 1.05 },
-  { id: 'SpeakThru', desc: 'Auto-ducking on voice detection', damp: 0.65, spread: 0.85 },
-  { id: 'Off', desc: 'Passive isolation only', damp: 1.0, spread: 0.92 },
-];
-
-const EQ_PRESETS: EqPreset[] = [
-  { id: 'balanced', name: 'Balanced', lowDb: 0, midDb: 0, highDb: 0, curve: [0, 0.05, 0, -0.05, 0, 0.08, 0] },
-  { id: 'bass', name: 'Bass Boost', lowDb: 9, midDb: -1, highDb: 1, curve: [0.85, 0.72, 0.25, -0.1, -0.05, 0.1, 0.12] },
-  { id: 'vocal', name: 'Vocal', lowDb: -3, midDb: 7, highDb: 3, curve: [-0.35, -0.15, 0.35, 0.78, 0.55, 0.25, 0.1] },
-  { id: 'studio', name: 'Studio', lowDb: 2, midDb: 1, highDb: 5, curve: [0.22, 0.12, 0.05, 0.1, 0.25, 0.5, 0.42] },
-  { id: 'latenight', name: 'Late Night', lowDb: 4, midDb: -3, highDb: -6, curve: [0.45, 0.35, 0.05, -0.22, -0.35, -0.58, -0.72] },
-];
-
-const OUTPUT_DEVICES = [
-  { id: 'nirvana', label: 'boAt Nirvana Lucid (Stereo)' },
-  { id: 'speakers', label: 'Laptop Speakers (Realtek)' },
-  { id: 'hdmi', label: 'External Monitor (HDMI)' },
-] as const;
-
-interface AudioEngine {
-  ctx: AudioContext;
-  masterGain: GainNode;
-  lowFilter: BiquadFilterNode;
-  midFilter: BiquadFilterNode;
-  highFilter: BiquadFilterNode;
-  oscillators: OscillatorNode[];
-}
-
-function buildCurvePath(points: number[]): string {
-  const w = 96;
-  const h = 28;
-  const midY = h / 2;
-  return points
-    .map((p, idx) => {
-      const x = (idx / (points.length - 1)) * w;
-      const y = midY - p * 10;
-      return `${idx === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`;
-    })
-    .join(' ');
-}
+import { NirvanaAudioEngine } from './nirvana/audioEngine';
+import { DesktopApp } from './nirvana/DesktopApp';
+import { DynamicNotch } from './nirvana/DynamicNotch';
+import { TaskbarFlyout } from './nirvana/TaskbarFlyout';
+import {
+  ACCENT,
+  BUILT_IN_EQ_PRESETS,
+  INITIAL_APP_RULES,
+  INITIAL_BATTERY,
+  MEDIA_SESSIONS,
+  MODE_HEX,
+  OUTPUT_DEVICES,
+  createInitialPacketLog,
+  getNirvanaPalette,
+  nowTimestamp,
+  type AppEqRule,
+  type BaseListeningMode,
+  type BatteryState,
+  type EqPreset,
+  type EqSlot,
+  type NirvanaSurface,
+  type NirvanaTab,
+  type NirvanaTheme,
+  type NotchBackdrop,
+  type NotchView,
+  type PacketLogEntry,
+  type RingView,
+  type SoundPersonalisation,
+} from './nirvana/types';
 
 export default function NirvanaSim({ isActive }: SimulatorProps) {
   const simActive = useSimActive(isActive);
+
+  // Surface, tab, theme, view state (default light: Pure White & Zinc White)
+  const [surface, setSurface] = useState<NirvanaSurface>('app');
+  const [activeTab, setActiveTab] = useState<NirvanaTab>('overview');
+  const [theme, setTheme] = useState<NirvanaTheme>('light');
+  const [ringView, setRingView] = useState<RingView>('three');
+  const [now, setNow] = useState<Date>(() => new Date());
+
+  // Shared device telemetry & mode state
+  const [battery, setBattery] = useState<BatteryState>(INITIAL_BATTERY);
+  const [baseMode, setBaseMode] = useState<BaseListeningMode>('anc');
+  const [speakThru, setSpeakThru] = useState(false);
+  const [soundPersonalisation, setSoundPersonalisation] =
+    useState<SoundPersonalisation>('recommended');
+  const [personalisationIntensity, setPersonalisationIntensity] = useState(60);
+
+  // 10-band EQ & A/B slot state
+  const [eqEnabled, setEqEnabled] = useState(true);
+  const [eqPreset, setEqPreset] = useState('Flat');
+  const [customPresets, setCustomPresets] = useState<EqPreset[]>([]);
+  const [eqSlot, setEqSlot] = useState<EqSlot>('A');
+  const [eqBandsA, setEqBandsA] = useState<number[]>(() => [...BUILT_IN_EQ_PRESETS[0].bands]);
+  const [eqBandsB, setEqBandsB] = useState<number[]>(() => [...BUILT_IN_EQ_PRESETS[1].bands]);
+  const [preamp, setPreamp] = useState(0);
+  const [bassWarmth, setBassWarmth] = useState(0);
+  const [appRulesEnabled, setAppRulesEnabled] = useState(true);
+  const [appRules, setAppRules] = useState<AppEqRule[]>(INITIAL_APP_RULES);
+
+  // Volume, output device, media session
+  const [volume, setVolume] = useState(72);
+  const [outputDevice, setOutputDevice] = useState<string>(OUTPUT_DEVICES[0]);
+  const [sessionIndex, setSessionIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [ancMode, setAncMode] = useState<AncMode>('ANC');
-  const [eqId, setEqId] = useState<EqPresetId>('balanced');
-  const [selectedDeviceId, setSelectedDeviceId] = useState<string>(OUTPUT_DEVICES[0].id);
-  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [shuffle, setShuffle] = useState(true);
+  const [trackTime, setTrackTime] = useState(76); // 1:16 / 3:38
 
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const dropdownRef = useRef<HTMLDivElement>(null);
-  const audioRef = useRef<AudioEngine | null>(null);
-  const rafRef = useRef<number | null>(null);
-  const phaseRef = useRef(0);
+  // Notch state
+  const [notchView, setNotchView] = useState<NotchView>('media');
+  const [notchBackdrop, setNotchBackdrop] = useState<NotchBackdrop>('Glass');
 
-  const activePreset = useMemo(
-    () => EQ_PRESETS.find((p) => p.id === eqId) ?? EQ_PRESETS[0],
-    [eqId],
+  // Protocol Lab log + toast (seeded with live local timestamps)
+  const [packetLog, setPacketLog] = useState<PacketLogEntry[]>(() =>
+    createInitialPacketLog(new Date()),
   );
-  const activeAnc = useMemo(
-    () => ANC_MODES.find((m) => m.id === ancMode) ?? ANC_MODES[0],
-    [ancMode],
+  const nextLogIdRef = useRef(5);
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const audioEngineRef = useRef<NirvanaAudioEngine | null>(null);
+
+  const palette = useMemo(() => getNirvanaPalette(theme), [theme]);
+  const eqBands = eqSlot === 'A' ? eqBandsA : eqBandsB;
+  const activeSession = MEDIA_SESSIONS[sessionIndex] ?? MEDIA_SESSIONS[0];
+  const allPresets = useMemo(
+    () => [...BUILT_IN_EQ_PRESETS, ...customPresets],
+    [customPresets],
   );
-  const selectedDevice = useMemo(
-    () => OUTPUT_DEVICES.find((d) => d.id === selectedDeviceId) ?? OUTPUT_DEVICES[0],
-    [selectedDeviceId],
-  );
 
-  // Close dropdown on outside click
-  useEffect(() => {
-    if (!dropdownOpen) return;
-    const handleOutside = (event: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-        setDropdownOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
-  }, [dropdownOpen]);
-
-  // Helper to lazily create the Web Audio synth chain on user gesture
-  const ensureAudioEngine = (): AudioEngine | null => {
-    if (audioRef.current) return audioRef.current;
-    if (typeof window === 'undefined') return null;
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return null;
-
-    const ctx = new AudioCtx();
-    const lowFilter = ctx.createBiquadFilter();
-    lowFilter.type = 'lowshelf';
-    lowFilter.frequency.value = 220;
-    lowFilter.gain.value = activePreset.lowDb;
-
-    const midFilter = ctx.createBiquadFilter();
-    midFilter.type = 'peaking';
-    midFilter.frequency.value = 1100;
-    midFilter.Q.value = 0.9;
-    midFilter.gain.value = activePreset.midDb;
-
-    const highFilter = ctx.createBiquadFilter();
-    highFilter.type = 'highshelf';
-    highFilter.frequency.value = 3800;
-    highFilter.gain.value = activePreset.highDb;
-
-    const softLp = ctx.createBiquadFilter();
-    softLp.type = 'lowpass';
-    softLp.frequency.value = 1650;
-
-    const masterGain = ctx.createGain();
-    masterGain.gain.value = 0;
-
-    lowFilter.connect(midFilter);
-    midFilter.connect(highFilter);
-    highFilter.connect(softLp);
-    softLp.connect(masterGain);
-    masterGain.connect(ctx.destination);
-
-    // Warm ambient major-7th synth chord (zero external audio files)
-    const chordFreqs: Array<{ freq: number; type: OscillatorType; gain: number }> = [
-      { freq: 110.0, type: 'sawtooth', gain: 0.24 }, // A2 bass body so bass EQ is audible
-      { freq: 220.0, type: 'triangle', gain: 0.22 }, // A3
-      { freq: 277.18, type: 'sine', gain: 0.2 },     // C#4
-      { freq: 329.63, type: 'triangle', gain: 0.16 }, // E4
-    ];
-
-    const oscillators = chordFreqs.map(({ freq, type, gain }) => {
-      const osc = ctx.createOscillator();
-      osc.type = type;
-      osc.frequency.value = freq;
-      osc.detune.value = (freq % 5) * 1.4 - 3;
-      const g = ctx.createGain();
-      g.gain.value = gain;
-      osc.connect(g);
-      g.connect(lowFilter);
-      osc.start();
-      return osc;
-    });
-
-    const engine: AudioEngine = {
-      ctx,
-      masterGain,
-      lowFilter,
-      midFilter,
-      highFilter,
-      oscillators,
-    };
-    audioRef.current = engine;
-    return engine;
-  };
-
-  // Ramp EQ filters smoothly whenever preset changes
-  useEffect(() => {
-    const engine = audioRef.current;
-    if (!engine) return;
-    const now = engine.ctx.currentTime;
-    engine.lowFilter.gain.setTargetAtTime(activePreset.lowDb, now, 0.06);
-    engine.midFilter.gain.setTargetAtTime(activePreset.midDb, now, 0.06);
-    engine.highFilter.gain.setTargetAtTime(activePreset.highDb, now, 0.06);
-  }, [activePreset]);
-
-  // Smoothly ramp gain & suspend AudioContext when paused or !simActive
-  useEffect(() => {
-    const engine = audioRef.current;
-    if (!engine) return;
-
-    const now = engine.ctx.currentTime;
-    if (isPlaying && simActive) {
-      if (engine.ctx.state === 'suspended') {
-        void engine.ctx.resume();
-      }
-      engine.masterGain.gain.cancelScheduledValues(now);
-      engine.masterGain.gain.setTargetAtTime(0.085, now, 0.08);
-    } else {
-      engine.masterGain.gain.cancelScheduledValues(now);
-      engine.masterGain.gain.setTargetAtTime(0, now, 0.05);
-      const timer = window.setTimeout(() => {
-        if (audioRef.current && audioRef.current.ctx.state === 'running' && (!isPlaying || !simActive)) {
-          void audioRef.current.ctx.suspend();
-        }
-      }, 220);
-      if (!simActive && isPlaying) {
-        setIsPlaying(false);
-      }
-      return () => window.clearTimeout(timer);
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
     }
-  }, [isPlaying, simActive]);
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, 2000);
+  }, []);
 
-  // Close AudioContext cleanly on unmount
+  const appendPacket = useCallback(
+    (direction: PacketLogEntry['direction'], label: string, hex: string) => {
+      const id = nextLogIdRef.current;
+      nextLogIdRef.current += 1;
+      setPacketLog((prev) => [
+        { id, time: nowTimestamp(), direction, label, hex },
+        ...prev.slice(0, 39),
+      ]);
+    },
+    [],
+  );
+
+  // Lazy-create audio engine helper
+  const getAudioEngine = useCallback(() => {
+    if (!audioEngineRef.current) {
+      audioEngineRef.current = new NirvanaAudioEngine();
+    }
+    return audioEngineRef.current;
+  }, []);
+
+  // Sync live audio parameters whenever EQ, preamp, bass warmth, or volume change
+  useEffect(() => {
+    const engine = audioEngineRef.current;
+    if (!engine) return;
+    engine.updateParams(
+      { bands: eqBands, preamp, bassWarmth, eqEnabled, volume },
+      isPlaying && simActive,
+    );
+  }, [eqBands, preamp, bassWarmth, eqEnabled, volume, isPlaying, simActive]);
+
+  // Live local clock (refreshes on wake & every 10s while active)
+  useEffect(() => {
+    if (!simActive) return;
+    setNow(new Date());
+    const id = window.setInterval(() => {
+      setNow(new Date());
+    }, 10000);
+    return () => window.clearInterval(id);
+  }, [simActive]);
+
+  // Pause audio & seek timer cleanly when scrolled off-screen or tab hidden
+  useEffect(() => {
+    if (!simActive) {
+      if (audioEngineRef.current) {
+        audioEngineRef.current.pause();
+      }
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = null;
+      }
+      setToast(null);
+      setIsPlaying((prev) => (prev ? false : prev));
+    }
+  }, [simActive]);
+
+  // Clean up audio engine & timers on unmount
   useEffect(() => {
     return () => {
-      const engine = audioRef.current;
-      if (engine) {
-        engine.oscillators.forEach((osc) => {
-          try {
-            osc.stop();
-          } catch {
-            // already stopped
-          }
-        });
-        void engine.ctx.close();
-        audioRef.current = null;
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+      if (audioEngineRef.current) {
+        audioEngineRef.current.dispose();
+        audioEngineRef.current = null;
       }
     };
   }, []);
 
-  const handleToggleAudio = () => {
-    if (!isPlaying) {
-      const engine = ensureAudioEngine();
-      if (engine && engine.ctx.state === 'suspended') {
-        void engine.ctx.resume();
-      }
-      setIsPlaying(true);
-    } else {
-      setIsPlaying(false);
-    }
-  };
-
-  // Animated translucent waveform canvas (pauses cleanly when !simActive)
+  // Track seek-bar timer (paused when !isPlaying or !simActive)
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    if (!isPlaying || !simActive) return;
+    const id = window.setInterval(() => {
+      setTrackTime((t) => (t + 1 >= activeSession.duration ? 0 : t + 1));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [isPlaying, simActive, activeSession.duration]);
 
-    let lastTime = performance.now();
-
-    const drawFrame = (now: number) => {
-      const dt = Math.min((now - lastTime) / 1000, 0.05);
-      lastTime = now;
-
-      const speed = isPlaying ? 2.4 : 0.65;
-      if (simActive) {
-        phaseRef.current += dt * speed;
+  const handleTogglePlay = useCallback(() => {
+    setIsPlaying((prev) => {
+      const next = !prev;
+      if (next) {
+        getAudioEngine().start({
+          bands: eqBands,
+          preamp,
+          bassWarmth,
+          eqEnabled,
+          volume,
+        });
+      } else {
+        audioEngineRef.current?.pause();
       }
+      return next;
+    });
+  }, [bassWarmth, eqBands, eqEnabled, getAudioEngine, preamp, volume]);
 
-      const w = canvas.width;
-      const h = canvas.height;
-      ctx.clearRect(0, 0, w, h);
+  const handleCycleSession = useCallback(() => {
+    setSessionIndex((prev) => {
+      const next = (prev + 1) % MEDIA_SESSIONS.length;
+      const s = MEDIA_SESSIONS[next];
+      setTrackTime(next === 0 ? 76 : 42);
+      showToast(`Media session: ${s.app}`);
+      return next;
+    });
+  }, [showToast]);
 
-      // Horizontal baseline grid hairlines
-      ctx.strokeStyle = 'rgba(255,255,255,0.06)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(0, h / 2);
-      ctx.lineTo(w, h / 2);
-      ctx.stroke();
+  const handlePrevTrack = useCallback(() => {
+    setTrackTime((t) => {
+      if (t > 5) return 0;
+      const prevIdx = (sessionIndex - 1 + MEDIA_SESSIONS.length) % MEDIA_SESSIONS.length;
+      setSessionIndex(prevIdx);
+      return 0;
+    });
+  }, [sessionIndex]);
 
-      const waves = [
-        { amp: 24, freq: 1.5, phaseShift: 0, color: 'rgba(91, 61, 245, 0.85)', width: 2.6 },
-        { amp: 17, freq: 2.2, phaseShift: 1.4, color: 'rgba(56, 189, 248, 0.62)', width: 2.0 },
-        { amp: 12, freq: 3.1, phaseShift: 2.8, color: 'rgba(255, 255, 255, 0.28)', width: 1.5 },
-      ];
+  const handleNextTrack = useCallback(() => {
+    const nextIdx = shuffle
+      ? (sessionIndex + 1 + (Math.random() > 0.5 ? 1 : 0)) % MEDIA_SESSIONS.length
+      : (sessionIndex + 1) % MEDIA_SESSIONS.length;
+    setSessionIndex(nextIdx);
+    setTrackTime(0);
+  }, [sessionIndex, shuffle]);
 
-      const eqLift = 1 + (activePreset.lowDb * 0.03 + activePreset.highDb * 0.02);
-      const activity = isPlaying ? 1.0 : 0.34;
-
-      waves.forEach((wave) => {
-        ctx.beginPath();
-        for (let x = 0; x <= w; x += 6) {
-          const norm = x / w;
-          const env = Math.sin(norm * Math.PI);
-          const curveBias =
-            activePreset.curve[
-              Math.min(
-                activePreset.curve.length - 1,
-                Math.floor(norm * activePreset.curve.length),
-              )
-            ] * 8;
-          const y =
-            h / 2 +
-            Math.sin(norm * Math.PI * 2 * wave.freq * activeAnc.spread + phaseRef.current + wave.phaseShift) *
-              wave.amp *
-              activeAnc.damp *
-              eqLift *
-              activity *
-              env -
-            curveBias * 0.65 * env;
-          if (x === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
+  const handleToggleSpeakThru = useCallback(
+    (explicit?: boolean) => {
+      setSpeakThru((prev) => {
+        const next = explicit !== undefined ? explicit : !prev;
+        if (next === prev) return prev;
+        if (next) {
+          appendPacket('TX', 'SpeakThru ON (verified PC control)', '055A040020030301');
+          appendPacket('NOTIF', '0x0901 SpeakThru active (~1.2s lag)', '055B05000901000B00');
+          showToast('SpeakThru ON (0x2003 sub 0x03)');
+        } else {
+          const restoreLabel =
+            baseMode === 'anc' ? 'ANC On' : baseMode === 'ambient' ? 'Ambient' : 'Normal';
+          appendPacket(
+            'TX',
+            `SpeakThru OFF -> restoring ${restoreLabel}`,
+            '055A040020030300',
+          );
+          appendPacket(
+            'NOTIF',
+            `0x0901 restored ${restoreLabel}`,
+            MODE_HEX[baseMode],
+          );
+          showToast(`SpeakThru OFF · Returned to ${restoreLabel}`);
         }
-        ctx.strokeStyle = wave.color;
-        ctx.lineWidth = wave.width;
-        ctx.stroke();
+        return next;
       });
+    },
+    [appendPacket, baseMode, showToast],
+  );
 
-      if (simActive) {
-        rafRef.current = requestAnimationFrame(drawFrame);
+  const handleSelectBaseMode = useCallback(
+    (mode: BaseListeningMode, source = 'Mode switch') => {
+      setSpeakThru(false);
+      setBaseMode(mode);
+      const label = mode === 'anc' ? 'ANC On' : mode === 'ambient' ? 'Ambient Mode' : 'Normal (ANC Off)';
+      appendPacket('NOTIF', `${source} -> ${label}`, MODE_HEX[mode]);
+      showToast(`Mode: ${label}`);
+    },
+    [appendPacket, showToast],
+  );
+
+  const handleCycleNextHexMode = useCallback(() => {
+    const order: BaseListeningMode[] = ['normal', 'anc', 'ambient'];
+    const nextMode = order[(order.indexOf(baseMode) + 1) % order.length];
+    handleSelectBaseMode(nextMode, 'Test Next Hex (0x0901)');
+  }, [baseMode, handleSelectBaseMode]);
+
+  const handlePollMode = useCallback(() => {
+    const label = speakThru
+      ? 'SpeakThru (0x0b)'
+      : baseMode === 'anc'
+        ? 'ANC On (0x03)'
+        : baseMode === 'ambient'
+          ? 'Ambient (0x0a)'
+          : 'Normal (0x00)';
+    appendPacket('TX', 'Poll current mode (0x0901 GET)', '055A0300090100');
+    appendPacket('RX', `Active mode -> ${label}`, speakThru ? '055B05000901000B00' : MODE_HEX[baseMode]);
+    showToast(`Polled mode: ${label}`);
+  }, [appendPacket, baseMode, showToast, speakThru]);
+
+  const handlePollBattery = useCallback(() => {
+    appendPacket('TX', 'Poll dual-bud battery (0x0CD6 + 0x0D01)', '055A03000CD600');
+    setBattery((prev) => ({
+      ...prev,
+      left: prev.left,
+      case: prev.case,
+      right: prev.right,
+    }));
+    appendPacket(
+      'BLE',
+      `Fast Pair 0xFE2C (L=${battery.left}%, Case=${battery.case}%, R=${battery.right}%)`,
+      '02FE2C80DC5C',
+    );
+    showToast('Telemetry refreshed (demo)');
+  }, [appendPacket, battery.case, battery.left, battery.right, showToast]);
+
+  const handleReconnect = useCallback(() => {
+    appendPacket('TX', 'Reconnect RFCOMM Ch. 3', '055A04000D000100');
+    appendPacket('RX', 'Session ready (demo earbuds)', '055B04000D000100');
+    showToast('Reconnected to Nirvana Lucid (demo)');
+  }, [appendPacket, showToast]);
+
+  const handleBandChange = useCallback(
+    (index: number, value: number) => {
+      if (eqSlot === 'A') {
+        setEqBandsA((prev) => prev.map((v, i) => (i === index ? value : v)));
+      } else {
+        setEqBandsB((prev) => prev.map((v, i) => (i === index ? value : v)));
       }
-    };
+      setEqPreset('Custom');
+    },
+    [eqSlot],
+  );
 
-    // Always paint at least one crisp frame
-    drawFrame(performance.now());
-
-    if (!simActive) {
-      return;
-    }
-
-    return () => {
-      if (rafRef.current !== null) {
-        cancelAnimationFrame(rafRef.current);
-        rafRef.current = null;
+  const handleSelectPreset = useCallback(
+    (name: string) => {
+      const found = allPresets.find((p) => p.name === name);
+      if (!found) return;
+      setEqPreset(found.name);
+      if (eqSlot === 'A') {
+        setEqBandsA([...found.bands]);
+      } else {
+        setEqBandsB([...found.bands]);
       }
-    };
-  }, [activeAnc, activePreset, isPlaying, simActive]);
+      showToast(`EQ Preset: ${found.name}`);
+    },
+    [allPresets, eqSlot, showToast],
+  );
 
-  const batteries = [
-    { label: 'L', pct: 88, icon: Headphones },
-    { label: 'Case', pct: 64, icon: BatteryCharging },
-    { label: 'R', pct: 85, icon: Headphones },
-  ];
+  const handleSavePreset = useCallback(
+    (name: string) => {
+      const next: EqPreset = { name, bands: [...eqBands], builtIn: false };
+      setCustomPresets((prev) => [...prev, next]);
+      setEqPreset(name);
+      showToast(`Saved preset: ${name}`);
+    },
+    [eqBands, showToast],
+  );
+
+  const handleDeletePreset = useCallback(
+    (name: string) => {
+      setCustomPresets((prev) => prev.filter((p) => p.name !== name));
+      setEqPreset('Flat');
+      const flat = [...BUILT_IN_EQ_PRESETS[0].bands];
+      if (eqSlot === 'A') setEqBandsA(flat);
+      else setEqBandsB(flat);
+      showToast(`Deleted preset: ${name}`);
+    },
+    [eqSlot, showToast],
+  );
+
+  const handleResetFlat = useCallback(() => {
+    const flat = [...BUILT_IN_EQ_PRESETS[0].bands];
+    if (eqSlot === 'A') setEqBandsA(flat);
+    else setEqBandsB(flat);
+    setPreamp(0);
+    setBassWarmth(0);
+    setEqPreset('Flat');
+    showToast('Reset EQ to Flat');
+  }, [eqSlot, showToast]);
+
+  const handleToggleEqSlot = useCallback(() => {
+    setEqSlot((prev) => {
+      const next = prev === 'A' ? 'B' : 'A';
+      showToast(`Switched to EQ Slot ${next}`);
+      return next;
+    });
+  }, [showToast]);
+
+  const handlePersonalisationChange = useCallback(
+    (val: SoundPersonalisation) => {
+      setSoundPersonalisation(val);
+      appendPacket('TX', `Adaptive EQ -> ${val}`, '055A040021020001');
+      showToast(`Sound profile: ${val}`);
+    },
+    [appendPacket, showToast],
+  );
 
   return (
     <div
-      className="relative flex h-full flex-1 flex-col justify-between overflow-hidden bg-[#0B0D14] p-4 text-[#F4F1EA] sm:p-5"
-      style={{
-        backgroundImage:
-          'radial-gradient(ellipse 70% 55% at 50% 28%, rgba(91, 61, 245, 0.28), transparent 72%), radial-gradient(ellipse 40% 35% at 82% 80%, rgba(56, 189, 248, 0.14), transparent 70%)',
-      }}
+      className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden"
+      style={{ backgroundColor: palette.backdrop, color: palette.text }}
     >
-      {/* Top Row: Connection Pill + Translucent Glassmorphic Media Notch + Output Dropdown */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        {/* Connection Status Pill */}
+      {/* Compact Top Preview Switcher Bar (~36px) */}
+      <div
+        className="flex h-9 shrink-0 items-center justify-between gap-2 border-b px-2.5 sm:px-3"
+        style={{ backgroundColor: palette.topbar, borderColor: palette.border }}
+      >
+        {/* Left: 3 Surface Tabs */}
         <div
-          title="RFCOMM Ch 3 · Fast Pair 0xFE2C · AB1562EU"
-          className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/8 px-3 py-1.5 font-mono text-[10px] font-semibold text-[#F4F1EA]/90 backdrop-blur-md"
+          className="flex items-center gap-1 overflow-x-auto"
+          role="tablist"
+          aria-label="Nirvana Lucid Control surfaces"
         >
-          <span className="h-2 w-2 rounded-full bg-[#00E676] shadow-[0_0_8px_#00E676]" />
-          <Bluetooth className="h-3 w-3 text-[#38BDF8]" />
-          <span className="truncate">boAt Nirvana Lucid · Connected</span>
-        </div>
-
-        {/* Glassmorphic Media Notch */}
-        <div className="inline-flex items-center gap-2.5 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 backdrop-blur-md shadow-[0_6px_24px_rgba(0,0,0,0.35)]">
-          <button
-            type="button"
-            onClick={handleToggleAudio}
-            aria-pressed={isPlaying}
-            aria-label={isPlaying ? 'Pause audio preview' : 'Preview audio'}
-            className="inline-flex h-6 items-center gap-1 rounded-full bg-[#5B3DF5] px-2.5 font-mono text-[10px] font-bold text-white transition-transform hover:scale-[1.03] cursor-pointer"
-          >
-            {isPlaying ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
-            <span>{isPlaying ? 'Pause' : 'Preview audio'}</span>
-          </button>
-
-          <span className="hidden text-[11px] font-medium text-[#F4F1EA]/90 sm:inline">
-            Midnight Drive · Synth Loop
-          </span>
-
-          {/* Tiny 5-bar equalizer */}
-          <span className="flex h-3.5 items-end gap-[2px]" aria-hidden="true">
-            {[0.45, 0.9, 0.65, 1, 0.55].map((heightRatio, idx) => (
-              <span
-                key={idx}
-                className={`w-[2.5px] rounded-full bg-[#38BDF8] transition-all duration-200 ${
-                  isPlaying && simActive ? 'animate-pulse' : 'opacity-40'
-                }`}
-                style={{
-                  height: isPlaying && simActive ? `${Math.round(heightRatio * 14)}px` : '4px',
-                  animationDelay: `${idx * 110}ms`,
-                }}
-              />
-            ))}
-          </span>
-        </div>
-
-        {/* Explicit Click-Only Audio Output Device Dropdown (NO onWheel handler) */}
-        <div ref={dropdownRef} className="relative">
-          <div className="mb-0.5 text-right font-mono text-[9px] uppercase tracking-wider text-white/45">
-            Output (click to switch)
-          </div>
-          <button
-            type="button"
-            onClick={() => setDropdownOpen((prev) => !prev)}
-            aria-expanded={dropdownOpen}
-            aria-haspopup="listbox"
-            className="inline-flex items-center gap-1.5 rounded-[8px] border border-white/15 bg-white/8 px-2.5 py-1 font-mono text-[10px] font-semibold text-[#F4F1EA]/90 backdrop-blur-md hover:border-white/30 cursor-pointer"
-          >
-            <Speaker className="h-3 w-3 shrink-0 text-[#A594FF]" />
-            <span className="max-w-[140px] truncate">{selectedDevice.label}</span>
-            <ChevronDown className={`h-3 w-3 transition-transform ${dropdownOpen ? 'rotate-180' : ''}`} />
-          </button>
-
-          {dropdownOpen && (
-            <div
-              role="listbox"
-              aria-label="Audio output devices"
-              className="absolute right-0 z-20 mt-1.5 w-56 overflow-hidden rounded-[10px] border border-white/20 bg-[#151828]/95 p-1 shadow-[0_12px_32px_rgba(0,0,0,0.5)] backdrop-blur-md"
-            >
-              {OUTPUT_DEVICES.map((device) => {
-                const selected = device.id === selectedDeviceId;
-                return (
-                  <button
-                    key={device.id}
-                    type="button"
-                    role="option"
-                    aria-selected={selected}
-                    onClick={() => {
-                      setSelectedDeviceId(device.id);
-                      setDropdownOpen(false);
-                    }}
-                    className={`flex w-full items-center justify-between gap-2 rounded-[7px] px-2.5 py-2 text-left font-mono text-[10px] transition-colors cursor-pointer ${
-                      selected
-                        ? 'bg-[#5B3DF5] text-white'
-                        : 'text-[#F4F1EA]/80 hover:bg-white/10'
-                    }`}
-                  >
-                    <span className="truncate">{device.label}</span>
-                    {selected && <Check className="h-3 w-3 shrink-0" />}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Center: Live Animated Waveform Canvas */}
-      <div className="my-3 flex flex-col rounded-[12px] border border-white/12 bg-white/[0.04] p-3 backdrop-blur-sm">
-        <div className="mb-1 flex items-center justify-between font-mono text-[10px] text-white/55">
-          <span className="inline-flex items-center gap-1.5">
-            <Waves className="h-3.5 w-3.5 text-[#A594FF]" />
-            DSP Stage · {activePreset.name} EQ
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <Volume2 className="h-3 w-3 text-[#38BDF8]" />
-            {isPlaying ? 'SYNTH ACTIVE (3-BAND EQ)' : 'SILENT PREVIEW'}
-          </span>
-        </div>
-        <canvas
-          ref={canvasRef}
-          width={680}
-          height={110}
-          className="h-[104px] w-full"
-        />
-      </div>
-
-      {/* Middle Row: Battery Telemetry + ANC Segmented Control */}
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_1.15fr]">
-        {/* L / Case / R Battery Readouts */}
-        <div className="grid grid-cols-3 gap-2 rounded-[10px] border border-white/12 bg-white/[0.05] p-3">
-          {batteries.map((item) => {
-            const Icon = item.icon;
+          {([
+            ['app', 'Desktop App'],
+            ['flyout', 'Taskbar Flyout'],
+            ['notch', 'Dynamic Notch'],
+          ] as const).map(([id, label]) => {
+            const active = surface === id;
             return (
-              <div key={item.label} className="flex flex-col gap-1.5">
-                <div className="flex items-center justify-between font-mono text-[10px] text-white/65">
-                  <span className="inline-flex items-center gap-1">
-                    <Icon className="h-3 w-3 text-[#A594FF]" />
-                    {item.label}
-                  </span>
-                  <span className="font-bold text-white">{item.pct}%</span>
-                </div>
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
-                  <div
-                    className="h-full rounded-full bg-[#00E676]"
-                    style={{ width: `${item.pct}%` }}
-                  />
-                </div>
-              </div>
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setSurface(id)}
+                className="shrink-0 cursor-pointer rounded-md border px-2 py-1 text-[10px] font-semibold transition-colors sm:px-2.5 sm:text-[11px]"
+                style={
+                  active
+                    ? {
+                        backgroundColor: palette.accentTint,
+                        borderColor: ACCENT,
+                        color: palette.isDark ? '#FFFFFF' : '#0B0C0F',
+                      }
+                    : {
+                        backgroundColor: 'transparent',
+                        borderColor: 'transparent',
+                        color: palette.muted,
+                      }
+                }
+              >
+                {label}
+              </button>
             );
           })}
         </div>
 
-        {/* Noise Control Segmented Pills */}
-        <div className="flex flex-col justify-between rounded-[10px] border border-white/12 bg-white/[0.05] p-3">
-          <div className="grid grid-cols-4 gap-1 rounded-[8px] bg-black/35 p-1">
-            {ANC_MODES.map((mode) => {
-              const active = mode.id === ancMode;
-              return (
-                <button
-                  key={mode.id}
-                  type="button"
-                  onClick={() => setAncMode(mode.id)}
-                  aria-pressed={active}
-                  className={`rounded-[6px] px-1.5 py-1.5 font-mono text-[10px] font-bold transition-colors cursor-pointer ${
-                    active
-                      ? 'bg-[#5B3DF5] text-white shadow-[0_0_12px_rgba(91,61,245,0.55)]'
-                      : 'text-white/65 hover:text-white'
-                  }`}
-                >
-                  {mode.id}
-                </button>
-              );
-            })}
-          </div>
-          <p className="mt-1.5 truncate text-center font-mono text-[10px] text-white/60">
-            {activeAnc.desc}
-          </p>
+        {/* Right: Audio indicator chip + Dark/Light toggle */}
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={handleTogglePlay}
+            aria-pressed={isPlaying}
+            className="inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-1 font-mono text-[10px] font-bold transition-colors"
+            style={
+              isPlaying
+                ? { backgroundColor: ACCENT, borderColor: ACCENT, color: '#0B0C0F' }
+                : {
+                    backgroundColor: palette.controlBg,
+                    borderColor: palette.controlBorder,
+                    color: palette.muted,
+                  }
+            }
+          >
+            {isPlaying ? <Volume2 className="h-3 w-3" /> : <VolumeX className="h-3 w-3" />}
+            <span className="hidden sm:inline">Audio:</span>
+            {isPlaying ? 'ON' : 'OFF'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+            aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+            className="inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-1 text-[10px] font-semibold transition-colors"
+            style={{
+              backgroundColor: palette.controlBg,
+              borderColor: palette.controlBorder,
+              color: palette.text,
+            }}
+          >
+            {theme === 'dark' ? <Sun className="h-3 w-3 text-[#FFD426]" /> : <Moon className="h-3 w-3" />}
+            <span className="hidden sm:inline">{theme === 'dark' ? 'Light' : 'Dark'}</span>
+          </button>
         </div>
       </div>
 
-      {/* Bottom Row: 5 EQ Preset Cards with mini SVG curves */}
-      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
-        {EQ_PRESETS.map((preset) => {
-          const active = preset.id === eqId;
-          return (
-            <button
-              key={preset.id}
-              type="button"
-              onClick={() => setEqId(preset.id)}
-              aria-pressed={active}
-              className={`flex flex-col items-start gap-1 rounded-[10px] border p-2.5 text-left transition-all cursor-pointer ${
-                active
-                  ? 'border-[#5B3DF5] bg-[#5B3DF5]/22 shadow-[0_0_18px_rgba(91,61,245,0.38)]'
-                  : 'border-white/12 bg-white/[0.04] hover:border-white/30'
-              }`}
-            >
-              <svg
-                viewBox="0 0 96 28"
-                className="h-7 w-full"
-                aria-hidden="true"
-              >
-                <line
-                  x1="0"
-                  y1="14"
-                  x2="96"
-                  y2="14"
-                  stroke="rgba(255,255,255,0.14)"
-                  strokeWidth="1"
-                />
-                <path
-                  d={buildCurvePath(preset.curve)}
-                  fill="none"
-                  stroke={active ? '#38BDF8' : '#A594FF'}
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-              <span className="font-mono text-[11px] font-bold text-white">
-                {preset.name}
-              </span>
-              <span className="font-mono text-[9px] text-white/50">
-                {preset.lowDb > 0 ? `+${preset.lowDb}` : preset.lowDb}/
-                {preset.midDb > 0 ? `+${preset.midDb}` : preset.midDb}/
-                {preset.highDb > 0 ? `+${preset.highDb}` : preset.highDb} dB
-              </span>
-            </button>
-          );
-        })}
-      </div>
+      {/* Active Surface Body */}
+      {surface === 'app' && (
+        <DesktopApp
+          theme={theme}
+          palette={palette}
+          now={now}
+          activeTab={activeTab}
+          onTabChange={setActiveTab}
+          onThemeChange={setTheme}
+          onOpenFlyout={() => setSurface('flyout')}
+          ringView={ringView}
+          onRingViewChange={setRingView}
+          battery={battery}
+          baseMode={baseMode}
+          speakThru={speakThru}
+          onToggleSpeakThru={handleToggleSpeakThru}
+          onSelectBaseMode={handleSelectBaseMode}
+          onCycleNextHexMode={handleCycleNextHexMode}
+          onPollMode={handlePollMode}
+          onPollBattery={handlePollBattery}
+          onReconnect={handleReconnect}
+          onClearLog={() => {
+            setPacketLog([]);
+            showToast('Packet log cleared');
+          }}
+          soundPersonalisation={soundPersonalisation}
+          onPersonalisationChange={handlePersonalisationChange}
+          personalisationIntensity={personalisationIntensity}
+          onIntensityChange={setPersonalisationIntensity}
+          eqEnabled={eqEnabled}
+          onToggleEqEnabled={setEqEnabled}
+          eqPreset={eqPreset}
+          allPresets={allPresets}
+          onSelectPreset={handleSelectPreset}
+          onSavePreset={handleSavePreset}
+          onDeletePreset={handleDeletePreset}
+          eqBands={eqBands}
+          onBandChange={handleBandChange}
+          eqSlot={eqSlot}
+          onToggleEqSlot={handleToggleEqSlot}
+          onResetFlat={handleResetFlat}
+          preamp={preamp}
+          onPreampChange={setPreamp}
+          bassWarmth={bassWarmth}
+          onBassWarmthChange={setBassWarmth}
+          appRules={appRules}
+          appRulesEnabled={appRulesEnabled}
+          onToggleAppRulesEnabled={setAppRulesEnabled}
+          onToggleAppRule={(id) =>
+            setAppRules((prev) =>
+              prev.map((r) => (r.id === id ? { ...r, enabled: !r.enabled } : r)),
+            )
+          }
+          notchBackdrop={notchBackdrop}
+          onNotchBackdropChange={setNotchBackdrop}
+          packetLog={packetLog}
+          onToast={showToast}
+        />
+      )}
 
-      {/* Subtle footer helper */}
-      <p className="mt-2 text-center font-mono text-[9px] text-white/40">
-        RFCOMM Ch 3 · Fast Pair 0xFE2C · AB1562EU · Real Web Audio 3-band EQ preview (no external files)
-      </p>
+      {surface === 'flyout' && (
+        <TaskbarFlyout
+          theme={theme}
+          palette={palette}
+          now={now}
+          battery={battery}
+          baseMode={baseMode}
+          speakThru={speakThru}
+          onToggleSpeakThru={handleToggleSpeakThru}
+          onSelectBaseMode={handleSelectBaseMode}
+          soundPersonalisation={soundPersonalisation}
+          onPersonalisationChange={handlePersonalisationChange}
+          volume={volume}
+          onVolumeChange={setVolume}
+          outputDevice={outputDevice}
+          onOutputDeviceChange={(dev) => {
+            setOutputDevice(dev);
+            showToast(`Output: ${dev}`);
+          }}
+          session={activeSession}
+          isPlaying={isPlaying}
+          trackTime={trackTime}
+          shuffle={shuffle}
+          onTogglePlay={handleTogglePlay}
+          onSeek={setTrackTime}
+          onPrev={handlePrevTrack}
+          onNext={handleNextTrack}
+          onToggleShuffle={() => setShuffle((s) => !s)}
+          onCycleSession={handleCycleSession}
+          onOpenSoundSettings={() => {
+            setSurface('app');
+            setActiveTab('eq');
+          }}
+          onOpenFullApp={() => {
+            setSurface('app');
+            setActiveTab('overview');
+          }}
+          onToast={showToast}
+        />
+      )}
+
+      {surface === 'notch' && (
+        <DynamicNotch
+          theme={theme}
+          palette={palette}
+          now={now}
+          notchView={notchView}
+          onNotchViewChange={setNotchView}
+          notchBackdrop={notchBackdrop}
+          onNotchBackdropChange={setNotchBackdrop}
+          battery={battery}
+          session={activeSession}
+          isPlaying={isPlaying}
+          trackTime={trackTime}
+          shuffle={shuffle}
+          volume={volume}
+          onVolumeChange={setVolume}
+          onTogglePlay={handleTogglePlay}
+          onSeek={setTrackTime}
+          onPrev={handlePrevTrack}
+          onNext={handleNextTrack}
+          onToggleShuffle={() => setShuffle((s) => !s)}
+          onCycleSession={handleCycleSession}
+        />
+      )}
+
+      {/* Transient bottom-right toast inside simulator frame */}
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none absolute bottom-3 right-3 z-40 rounded-lg border px-3 py-1.5 font-mono text-[10px] font-semibold shadow-lg"
+          style={{
+            backgroundColor: palette.isDark ? '#1B1F27' : '#111318',
+            borderColor: ACCENT,
+            color: '#FFFFFF',
+          }}
+        >
+          {toast}
+        </div>
+      )}
     </div>
   );
 }

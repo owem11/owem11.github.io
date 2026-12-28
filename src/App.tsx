@@ -385,7 +385,7 @@ function PortfolioShell() {
     const handleResize = () => {
       window.clearTimeout(resizeTimer);
       resizeTimer = window.setTimeout(() => {
-        refreshScreenTexturesIfNeeded(window.innerWidth);
+        refreshScreenTexturesIfNeeded(document.documentElement.clientWidth || window.innerWidth);
         ScrollTrigger.refresh();
         if (scrollState.selectedJumpIndex === null) {
           syncAllFromTriggers();

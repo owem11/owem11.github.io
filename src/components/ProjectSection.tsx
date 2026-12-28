@@ -173,8 +173,8 @@ export function ProjectSection({
             </div>
           </div>
 
-          {/* Pure white simulator content area wrapper */}
-          <div className="flex min-h-[480px] flex-1 flex-col bg-white lg:min-h-[min(74vh,680px)]">
+          {/* Pure white simulator content area wrapper (strictly fixed height across all tabs) */}
+          <div className="flex h-[540px] flex-col overflow-hidden bg-white sm:h-[580px] lg:h-[min(74vh,680px)]">
             {children ??
               (simRegistered ? (
                 <SimulatorHost
