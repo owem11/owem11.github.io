@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import { ExternalLink, Github, RotateCcw, RotateCw } from 'lucide-react';
+import { ExternalLink, Github, RotateCcw, RotateCw, Terminal } from 'lucide-react';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { extraRepos, getOverflowProjects, type PrimaryType } from '../data/projects';
 import type { SimulatorProps } from './index';
@@ -763,26 +763,16 @@ export default function MoreBay({ isActive }: SimulatorProps) {
                   <SideGripTicks side="left" />
                   <SideGripTicks side="right" />
 
-                  <div className="grid flex-1 grid-cols-1 items-center gap-5 p-4 sm:p-5 lg:grid-cols-[1.4fr_1fr] lg:gap-6">
-                    {/* Left: Recessed white-backed TypingSim window */}
-                    <div className="flex min-h-[300px] flex-col overflow-hidden rounded-[9px] border-2 border-[#11111F] bg-white">
-                      <Suspense
-                        fallback={
-                          <div className="flex min-h-[300px] flex-1 items-center justify-center bg-[#141422] font-mono text-xs font-bold uppercase tracking-widest text-[#F4F1EA]">
-                            LOADING TYPING LAB...
-                          </div>
-                        }
-                      >
-                        <LazyTypingSim isActive={isActive && !primaryFlipped} />
-                      </Suspense>
-                    </div>
-
-                    {/* Right: Info & Links */}
-                    <div className="flex flex-col justify-center px-1">
-                      <h3 className="font-display text-3xl font-bold leading-tight text-[#11111F] sm:text-4xl">
+                  <div className="grid flex-1 grid-cols-1 items-start gap-5 p-4 sm:p-6 lg:grid-cols-[minmax(280px,30%)_1fr] lg:gap-7">
+                    {/* Left: Header / Info / Exact ProjectSection white CTA button */}
+                    <div className="flex flex-col items-start pt-1 text-[#11111F]">
+                      <h3 className="font-display text-3xl font-bold leading-[1.02] tracking-[-0.03em] text-[#11111F] sm:text-4xl lg:text-[2.6rem] xl:text-[3rem]">
                         {primaryCard.title}
                       </h3>
-                      <p className="mt-3 text-base leading-relaxed text-[#11111F]/85">
+                      <p className="mt-3 text-base font-medium leading-snug text-[#11111F] sm:text-lg">
+                        {typingProject?.shortPitch ?? primaryCard.description}
+                      </p>
+                      <p className="mt-3 text-sm leading-relaxed text-[#11111F]/85 lg:text-[15px]">
                         {primaryCard.description}
                       </p>
 
@@ -790,32 +780,72 @@ export default function MoreBay({ isActive }: SimulatorProps) {
                         {primaryCard.stack.map((tech) => (
                           <span
                             key={tech}
-                            className="rounded-[5px] border border-[#11111F]/35 bg-[#11111F]/10 px-2.5 py-1 font-mono text-xs font-bold text-[#11111F]"
+                            className="rounded-[6px] border border-[#11111F]/30 bg-[#11111F]/10 px-2.5 py-1 font-mono text-xs font-semibold text-[#11111F]"
                           >
                             {tech}
                           </span>
                         ))}
                       </div>
 
-                      <div className="mt-6 flex flex-wrap items-center gap-5 font-mono text-xs font-bold sm:text-sm">
+                      <div className="mt-5 flex flex-wrap items-center gap-4">
                         <a
                           href={primaryCard.primaryHref}
                           target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1.5 underline decoration-2 underline-offset-4 hover:opacity-75"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-2 rounded-[9px] border-2 border-[#11111F] bg-[#FFFFFF] px-5 py-2.5 font-display text-xs font-bold uppercase tracking-wider text-[#11111F] brutal-shadow-sm transition-transform duration-150 hover:-translate-y-0.5 sm:text-sm"
                         >
                           <ExternalLink className="h-4 w-4" />
                           {getPrimaryCtaLabel(primaryCard.primaryType)}
                         </a>
-                        <a
-                          href={primaryCard.repoUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1.5 underline decoration-2 underline-offset-4 hover:opacity-75"
+
+                        {primaryCard.primaryHref !== primaryCard.repoUrl && (
+                          <a
+                            href={primaryCard.repoUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold underline decoration-2 underline-offset-4 transition-opacity hover:opacity-80 sm:text-sm"
+                          >
+                            <Github className="h-4 w-4" />
+                            Read the code
+                          </a>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Right: Black-top simulation frame matching ProjectSection.tsx */}
+                    <div className="flex h-[460px] w-full flex-col overflow-hidden rounded-[12px] border-2 border-[#11111F] bg-white sm:h-[500px] lg:h-[540px]">
+                      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b-2 border-[#11111F] bg-[#11111F] px-4 py-2 text-white">
+                        <div className="flex min-w-0 items-center gap-2 font-mono text-xs font-semibold">
+                          <Terminal className="h-3.5 w-3.5 shrink-0 text-[#FFD426]" />
+                          <span className="truncate">{primaryCard.title} — typing.cartridge</span>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2.5 font-mono text-[10px] font-bold uppercase tracking-wider">
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-2 py-0.5 text-white/90">
+                            <span
+                              className={`h-1.5 w-1.5 rounded-full ${
+                                isActive && !primaryFlipped ? 'bg-[#00E676]' : 'bg-[#FFD426]/70'
+                              }`}
+                            />
+                            {isActive && !primaryFlipped ? 'LIVE SIM' : 'STANDBY'}
+                          </span>
+                          <span className="hidden items-center gap-1.5 sm:flex" aria-hidden="true">
+                            <span className="h-2.5 w-2.5 rounded-full bg-[#FF3358]" />
+                            <span className="h-2.5 w-2.5 rounded-full bg-[#FFD426]" />
+                            <span className="h-2.5 w-2.5 rounded-full bg-[#00B86B]" />
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-white">
+                        <Suspense
+                          fallback={
+                            <div className="flex flex-1 items-center justify-center bg-[#0B0C0F] font-mono text-xs font-bold uppercase tracking-widest text-[#F3F5F8]">
+                              LOADING TYPING MASTER...
+                            </div>
+                          }
                         >
-                          <Github className="h-4 w-4" />
-                          Code
-                        </a>
+                          <LazyTypingSim isActive={isActive && !primaryFlipped} />
+                        </Suspense>
                       </div>
                     </div>
                   </div>

@@ -1,403 +1,915 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { Award, Clock, Keyboard, RotateCcw, Target, Zap } from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  ChevronDown,
+  Github,
+  RotateCw,
+  Shuffle,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import { useSimActive } from '../hooks/useSimActive';
+import {
+  TYPING_DURATIONS,
+  useTypingEngine,
+  type TypingDuration,
+} from '../hooks/useTypingEngine';
 import type { SimulatorProps } from './index';
+import { ResultsChart } from './typing/ResultsChart';
+import { TypingSoundEngine } from './typing/sound';
+import {
+  CURATED_THEMES,
+  generateRandomTheme,
+  getThemeById,
+  getTypingThemeCssVars,
+  type TypingTheme,
+} from './typing/themes';
 
-type Duration = 15 | 30;
+const STORAGE_THEME = 'portfolio_typing_theme';
+const STORAGE_MODE = 'portfolio_typing_mode';
+const STORAGE_SOUND = 'portfolio_typing_sound';
+const STORAGE_CARET = 'portfolio_typing_caret';
 
-const WORD_BANK = [
-  'react', 'typescript', 'shader', 'vertex', 'tensor', 'kernel', 'router', 'socket',
-  'async', 'promise', 'deploy', 'bundle', 'canvas', 'matrix', 'vector', 'lambda',
-  'docker', 'commit', 'branch', 'python', 'pytorch', 'nextjs', 'tailwind', 'graphql',
-  'binary', 'buffer', 'stream', 'worker', 'thread', 'render', 'sprite', 'camera',
-  'signal', 'filter', 'audio', 'module', 'static', 'schema', 'query', 'cache',
-  'index', 'cursor', 'layout', 'motion', 'scroll', 'trigger', 'state', 'context',
-  'effect', 'memory', 'stack', 'queue', 'graph', 'parser', 'token', 'syntax',
-  'compile', 'runtime', 'client', 'server', 'edge', 'cloud', 'model', 'layer',
-  'epoch', 'weight', 'latent', 'fusion', 'frame', 'pixel', 'depth', 'neural',
-];
-
-function shuffleWords(): string[] {
-  const arr = [...WORD_BANK];
-  for (let i = arr.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [arr[i], arr[j]] = [arr[j], arr[i]];
+function safeGetStorage(key: string): string | null {
+  try {
+    return typeof window !== 'undefined' ? window.localStorage.getItem(key) : null;
+  } catch {
+    return null;
   }
-  return arr;
+}
+
+function safeSetStorage(key: string, val: string) {
+  try {
+    if (typeof window !== 'undefined') window.localStorage.setItem(key, val);
+  } catch {
+    // ignore storage errors
+  }
 }
 
 export default function TypingSim({ isActive }: SimulatorProps) {
   const simActive = useSimActive(isActive);
-  const [duration, setDuration] = useState<Duration>(30);
-  const [words, setWords] = useState<string[]>(() => shuffleWords());
-  const [wordIndex, setWordIndex] = useState(0);
-  const [typedWords, setTypedWords] = useState<string[]>([]);
-  const [currentInput, setCurrentInput] = useState('');
-  const [timeLeft, setTimeLeft] = useState<number>(30);
-  const [started, setStarted] = useState(false);
-  const [finished, setFinished] = useState(false);
+
+  // Persisted preferences
+  const [duration, setDuration] = useState<TypingDuration>(() => {
+    const saved = Number(safeGetStorage(STORAGE_MODE));
+    return TYPING_DURATIONS.includes(saved as TypingDuration)
+      ? (saved as TypingDuration)
+      : 15;
+  });
+  const [theme, setTheme] = useState<TypingTheme>(() => {
+    const saved = safeGetStorage(STORAGE_THEME);
+    return saved ? getThemeById(saved) : CURATED_THEMES[0];
+  });
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(
+    () => safeGetStorage(STORAGE_SOUND) === '1',
+  );
+  const [caretEnabled, setCaretEnabled] = useState<boolean>(() => {
+    const saved = safeGetStorage(STORAGE_CARET);
+    return saved === null ? true : saved === '1';
+  });
+
+  // UI state
   const [isFocused, setIsFocused] = useState(false);
+  const [chromeDimmed, setChromeDimmed] = useState(false);
+  const [themeMenuOpen, setThemeMenuOpen] = useState(false);
+  const [restartArmed, setRestartArmed] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(false);
+  const [lineOffsetY, setLineOffsetY] = useState(0);
+  const [caretPos, setCaretPos] = useState({ x: 0, y: 0, h: 28, visible: false });
 
   const inputRef = useRef<HTMLInputElement>(null);
-  const timerRef = useRef<number | null>(null);
-  const wordsBoxRef = useRef<HTMLDivElement>(null);
+  const wordWrapRef = useRef<HTMLDivElement>(null);
   const activeWordRef = useRef<HTMLSpanElement>(null);
+  const themeMenuRef = useRef<HTMLDivElement>(null);
+  const soundRef = useRef<TypingSoundEngine | null>(null);
+  const restartTimerRef = useRef<number | null>(null);
+  const prevInputValRef = useRef('');
 
-  const clearTimer = useCallback(() => {
-    if (timerRef.current !== null) {
-      window.clearInterval(timerRef.current);
-      timerRef.current = null;
-    }
+  const engine = useTypingEngine(duration, simActive);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    setReducedMotion(mq.matches);
+    const handler = (e: MediaQueryListEvent) => setReducedMotion(e.matches);
+    mq.addEventListener('change', handler);
+    return () => mq.removeEventListener('change', handler);
   }, []);
 
-  const resetTest = useCallback(
-    (nextDuration: Duration = duration, refocus = false) => {
-      clearTimer();
-      setDuration(nextDuration);
-      setWords(shuffleWords());
-      setWordIndex(0);
-      setTypedWords([]);
-      setCurrentInput('');
-      setTimeLeft(nextDuration);
-      setStarted(false);
-      setFinished(false);
-      if (refocus && inputRef.current) {
-        inputRef.current.focus();
-        setIsFocused(true);
+  // Persist settings safely
+  useEffect(() => {
+    safeSetStorage(STORAGE_MODE, String(duration));
+  }, [duration]);
+  useEffect(() => {
+    if (theme.id !== 'random') safeSetStorage(STORAGE_THEME, theme.id);
+  }, [theme]);
+  useEffect(() => {
+    safeSetStorage(STORAGE_SOUND, soundEnabled ? '1' : '0');
+  }, [soundEnabled]);
+  useEffect(() => {
+    safeSetStorage(STORAGE_CARET, caretEnabled ? '1' : '0');
+  }, [caretEnabled]);
+
+  // Suspend audio when inactive & dispose on unmount
+  useEffect(() => {
+    if (!simActive) {
+      soundRef.current?.suspend();
+      setChromeDimmed(false);
+      setIsFocused(false);
+      if (restartTimerRef.current !== null) {
+        window.clearTimeout(restartTimerRef.current);
+        restartTimerRef.current = null;
       }
+      setRestartArmed(false);
+    }
+  }, [simActive]);
+
+  useEffect(() => {
+    return () => {
+      if (restartTimerRef.current !== null) {
+        window.clearTimeout(restartTimerRef.current);
+      }
+      soundRef.current?.dispose();
+      soundRef.current = null;
+    };
+  }, []);
+
+  // Close theme menu on outside click / Esc
+  useEffect(() => {
+    if (!themeMenuOpen) return;
+    const onOutside = (e: MouseEvent) => {
+      if (themeMenuRef.current && !themeMenuRef.current.contains(e.target as Node)) {
+        setThemeMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setThemeMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onOutside);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [themeMenuOpen]);
+
+  // Un-dim chrome on finish / pause / idle
+  useEffect(() => {
+    if (engine.status !== 'running') {
+      setChromeDimmed(false);
+    }
+  }, [engine.status]);
+
+  const playFeedback = useCallback(
+    (kind: 'key' | 'soft' | 'error' | 'ignored') => {
+      if (!soundEnabled || kind === 'ignored') return;
+      if (!soundRef.current) {
+        soundRef.current = new TypingSoundEngine();
+      }
+      if (kind === 'error') soundRef.current.playError();
+      else if (kind === 'soft') soundRef.current.playSoftTap();
+      else soundRef.current.playKey();
     },
-    [clearTimer, duration],
+    [soundEnabled],
   );
 
-  // Countdown interval strictly paused when !simActive or finished
-  useEffect(() => {
-    if (!started || finished || !simActive) {
-      clearTimer();
-      return;
+  const focusTypingInput = useCallback(() => {
+    if (engine.status === 'finished') return;
+    inputRef.current?.focus({ preventScroll: true });
+    setIsFocused(true);
+    if (engine.status === 'paused') {
+      engine.resume();
     }
+  }, [engine]);
 
-    timerRef.current = window.setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev <= 1) {
-          clearTimer();
-          setFinished(true);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
-    return () => clearTimer();
-  }, [started, finished, simActive, clearTimer]);
-
-  // Blur cleanly when section loses active state
-  useEffect(() => {
-    if (!simActive && isFocused) {
-      inputRef.current?.blur();
-      setIsFocused(false);
-    }
-  }, [simActive, isFocused]);
-
-  // Keep active word scrolled inside the typing viewport only (never scroll outer page)
-  useEffect(() => {
-    const box = wordsBoxRef.current;
-    const active = activeWordRef.current;
-    if (!box || !active) return;
-    const topDelta = active.offsetTop - box.scrollTop;
-    if (topDelta > 76) {
-      box.scrollTop = active.offsetTop - 42;
-    } else if (topDelta < 0) {
-      box.scrollTop = Math.max(0, active.offsetTop - 10);
-    }
-  }, [wordIndex]);
-
-  // Live & final telemetry
-  const stats = useMemo(() => {
-    let correctChars = 0;
-    let errorChars = 0;
-
-    typedWords.forEach((typed, idx) => {
-      const target = words[idx] ?? '';
-      const len = Math.max(typed.length, target.length);
-      for (let i = 0; i < len; i += 1) {
-        if (typed[i] === target[i]) correctChars += 1;
-        else errorChars += 1;
+  const handleRestart = useCallback(
+    (nextDuration?: TypingDuration) => {
+      if (restartTimerRef.current !== null) {
+        window.clearTimeout(restartTimerRef.current);
+        restartTimerRef.current = null;
       }
-      // Count space separator if word was matched cleanly
-      if (typed === target) correctChars += 1;
-    });
+      setRestartArmed(false);
+      setChromeDimmed(false);
+      setLineOffsetY(0);
+      prevInputValRef.current = '';
+      if (inputRef.current) inputRef.current.value = '';
+      engine.reset(nextDuration);
+      window.setTimeout(() => {
+        inputRef.current?.focus({ preventScroll: true });
+        setIsFocused(true);
+      }, 20);
+    },
+    [engine],
+  );
 
-    const currentTarget = words[wordIndex] ?? '';
-    for (let i = 0; i < currentInput.length; i += 1) {
-      if (currentInput[i] === currentTarget[i]) correctChars += 1;
-      else errorChars += 1;
+  const armRestart = useCallback(() => {
+    setRestartArmed(true);
+    if (restartTimerRef.current !== null) {
+      window.clearTimeout(restartTimerRef.current);
+    }
+    restartTimerRef.current = window.setTimeout(() => {
+      setRestartArmed(false);
+      restartTimerRef.current = null;
+    }, 1500);
+  }, []);
+
+  // Measure active word & active character to smoothly glide caret + scroll 3-line viewport
+  useLayoutEffect(() => {
+    if (engine.status === 'finished') return;
+    const wrap = wordWrapRef.current;
+    const activeWordEl = activeWordRef.current;
+    if (!wrap || !activeWordEl) return;
+
+    const lineHeight = activeWordEl.offsetHeight || 52;
+    const activeTop = activeWordEl.offsetTop;
+
+    // Shift smoothly once active word moves past line 1
+    const nextOffset = activeTop > lineHeight * 1.15 ? -(activeTop - lineHeight) : 0;
+    setLineOffsetY(nextOffset);
+
+    const typedLen = (engine.typedWords[engine.wordIndex] ?? '').length;
+    const charEls = activeWordEl.querySelectorAll<HTMLSpanElement>('[data-char]');
+    let x = activeWordEl.offsetLeft;
+    let y = activeWordEl.offsetTop + nextOffset + 6;
+    const h = Math.max(22, lineHeight - 18);
+
+    if (charEls.length > 0) {
+      if (typedLen < charEls.length) {
+        const ch = charEls[typedLen];
+        x = activeWordEl.offsetLeft + ch.offsetLeft;
+        y = activeWordEl.offsetTop + nextOffset + ch.offsetTop + 6;
+      } else {
+        const last = charEls[charEls.length - 1];
+        x = activeWordEl.offsetLeft + last.offsetLeft + last.offsetWidth;
+        y = activeWordEl.offsetTop + nextOffset + last.offsetTop + 6;
+      }
     }
 
-    const totalChars = correctChars + errorChars;
-    const accuracy = totalChars === 0 ? 100 : Math.round((correctChars / totalChars) * 100);
-    const elapsedSec = Math.max(1, duration - timeLeft);
-    const wpm = started ? Math.round((correctChars / 5) / (elapsedSec / 60)) : 0;
+    setCaretPos({ x, y, h, visible: true });
+  }, [engine.wordIndex, engine.typedWords, engine.words, engine.status, duration]);
 
-    return {
-      correctChars,
-      errorChars,
-      totalChars,
-      accuracy,
-      wpm,
-    };
-  }, [typedWords, words, wordIndex, currentInput, duration, timeLeft, started]);
-
-  const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Escape') {
-      inputRef.current?.blur();
-      setIsFocused(false);
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      armRestart();
       return;
     }
 
-    if (finished) return;
+    if (e.key === 'Enter' && restartArmed) {
+      e.preventDefault();
+      handleRestart();
+      return;
+    }
+
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      inputRef.current?.blur();
+      setIsFocused(false);
+      if (engine.status === 'running') engine.pause();
+      return;
+    }
+
+    if (e.key === 'Backspace') {
+      e.preventDefault();
+      const res = engine.processBackspace();
+      playFeedback(res.kind);
+      setChromeDimmed(true);
+      return;
+    }
 
     if (e.key === ' ') {
       e.preventDefault();
-      if (!currentInput.trim()) return;
-      if (!started) setStarted(true);
-      setTypedWords((prev) => [...prev, currentInput]);
-      setCurrentInput('');
-      setWordIndex((prev) => {
-        const next = prev + 1;
-        if (next >= words.length - 10) {
-          setWords((curr) => [...curr, ...shuffleWords()]);
-        }
-        return next;
-      });
+      const res = engine.processChar(' ');
+      playFeedback(res.kind);
+      setChromeDimmed(true);
       return;
     }
 
-    if (e.key === 'Backspace' && currentInput.length === 0) {
-      // Prevent browser back navigation and avoid corrupting submitted words
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+    if (e.key.length === 1) {
       e.preventDefault();
+      const res = engine.processChar(e.key);
+      playFeedback(res.kind);
+      setChromeDimmed(true);
     }
   };
 
-  const handleInputChange = (value: string) => {
-    if (finished || !simActive) return;
-    if (!started && value.length > 0) {
-      setStarted(true);
+  // Mobile IME fallback
+  const handleInputFallback = (e: React.FormEvent<HTMLInputElement>) => {
+    const val = e.currentTarget.value;
+    if (val.length > prevInputValRef.current.length) {
+      const added = val.slice(prevInputValRef.current.length);
+      for (const ch of added) {
+        const res = engine.processChar(ch);
+        playFeedback(res.kind);
+      }
+      setChromeDimmed(true);
+    } else if (val.length < prevInputValRef.current.length) {
+      const res = engine.processBackspace();
+      playFeedback(res.kind);
     }
-    // Space advances via onKeyDown; strip stray spaces if pasted
-    setCurrentInput(value.replace(/\s+/g, ''));
+    e.currentTarget.value = '';
+    prevInputValRef.current = '';
   };
 
-  const focusInput = () => {
-    if (!simActive || finished) return;
-    inputRef.current?.focus();
-    setIsFocused(true);
-  };
+  const results = engine.results;
+  const chromeOpacityClass =
+    chromeDimmed && engine.status === 'running' ? 'opacity-25' : 'opacity-100';
 
   return (
-    <div className="flex h-full flex-1 flex-col justify-between bg-[#141422] p-4 text-[#F4F1EA] sm:p-6">
-      {/* Top Telemetry & Duration Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border-2 border-[#11111F] bg-[#1D1D30] px-4 py-3">
-        <div className="flex items-center gap-1.5 rounded-[8px] border border-white/15 bg-[#11111F] p-1 font-mono text-[11px] font-bold">
-          {([15, 30] as Duration[]).map((d) => (
-            <button
-              key={d}
-              type="button"
-              onClick={() => resetTest(d, false)}
-              className={`rounded-[5px] px-2.5 py-1 transition-colors cursor-pointer ${
-                duration === d
-                  ? 'bg-[#E5A00D] text-[#11111F]'
-                  : 'text-white/65 hover:text-white'
-              }`}
-            >
-              {d}s
-            </button>
-          ))}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-4 font-mono text-xs">
-          <span className="inline-flex items-center gap-1.5">
-            <Zap className="h-3.5 w-3.5 text-[#E5A00D]" />
-            <strong className="text-sm text-white">{stats.wpm}</strong>
-            <span className="text-white/55">WPM</span>
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <Target className="h-3.5 w-3.5 text-[#00E676]" />
-            <strong className="text-sm text-white">{stats.accuracy}%</strong>
-            <span className="text-white/55">ACC</span>
-          </span>
-          <span className="hidden items-center gap-1.5 sm:inline-flex">
-            <Keyboard className="h-3.5 w-3.5 text-[#38BDF8]" />
-            <strong className="text-sm text-white">{stats.totalChars}</strong>
-            <span className="text-white/55">CH</span>
-          </span>
-          <span className="inline-flex items-center gap-1.5 rounded-[6px] border border-[#E5A00D]/50 bg-[#E5A00D]/15 px-2.5 py-1 font-bold text-[#FFD426]">
-            <Clock className="h-3.5 w-3.5" />
-            {timeLeft}s
-          </span>
-        </div>
-
+    <div
+      style={{
+        ...getTypingThemeCssVars(theme),
+        backgroundColor: 'var(--tm-bg)',
+        backgroundImage:
+          'radial-gradient(ellipse 68% 50% at 50% 0%, var(--tm-bg-glow), transparent 72%)',
+        color: 'var(--tm-text)',
+        fontFamily: "'Geist', 'Inter', system-ui, sans-serif",
+      }}
+      onMouseMove={() => {
+        if (chromeDimmed) setChromeDimmed(false);
+      }}
+      className="relative flex h-full min-h-0 flex-1 select-none flex-col justify-between overflow-hidden"
+    >
+      {/* Top Chrome Bar */}
+      <header
+        className={`z-10 flex shrink-0 items-center justify-between gap-2 px-4 pt-3.5 transition-opacity duration-200 sm:px-6 sm:pt-4 ${chromeOpacityClass}`}
+      >
+        {/* Left: Brand mark */}
         <button
           type="button"
-          onClick={() => resetTest(duration, true)}
-          className="inline-flex items-center gap-1.5 rounded-[7px] border-2 border-[#11111F] bg-[#F4F1EA] px-3 py-1.5 font-mono text-[11px] font-bold text-[#11111F] hover:bg-[#FFD426] cursor-pointer"
+          onClick={() => handleRestart()}
+          className="flex cursor-pointer items-center gap-2.5 text-left"
+          title="Restart test"
         >
-          <RotateCcw className="h-3.5 w-3.5" />
-          Restart
+          <span
+            className="flex h-7 w-7 items-center justify-center rounded-lg border"
+            style={{
+              backgroundColor: 'var(--tm-surface)',
+              borderColor: 'var(--tm-surface-border)',
+            }}
+            aria-hidden="true"
+          >
+            <svg viewBox="0 0 18 14" className="h-3.5 w-4" fill="none">
+              <rect x="1" y="1" width="16" height="2.2" rx="1.1" fill="var(--tm-text)" />
+              <rect x="1" y="5.9" width="12" height="2.2" rx="1.1" fill="var(--tm-subtext)" />
+              <rect x="1" y="10.8" width="14.5" height="2.2" rx="1.1" fill="var(--tm-text)" />
+            </svg>
+          </span>
+          <span className="text-sm font-semibold tracking-tight">typing-master</span>
         </button>
+
+        {/* Right: Frosted Glass Mode/Utility Pill */}
+        <div
+          className="flex items-center gap-0.5 rounded-full border px-1.5 py-1 text-xs backdrop-blur-md"
+          style={{
+            backgroundColor: 'var(--tm-pill-bg)',
+            borderColor: 'var(--tm-surface-border)',
+            fontFamily: "'Geist Mono', 'JetBrains Mono', monospace",
+          }}
+        >
+          {TYPING_DURATIONS.map((d) => {
+            const active = d === duration;
+            return (
+              <button
+                key={d}
+                type="button"
+                onClick={() => {
+                  setDuration(d);
+                  handleRestart(d);
+                }}
+                aria-pressed={active}
+                className="cursor-pointer rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors sm:px-2.5"
+                style={
+                  active
+                    ? {
+                        backgroundColor: 'var(--tm-pill-active-bg)',
+                        borderColor: 'var(--tm-pill-active-border)',
+                        color: 'var(--tm-text)',
+                      }
+                    : {
+                        backgroundColor: 'transparent',
+                        borderColor: 'transparent',
+                        color: 'var(--tm-subtext)',
+                      }
+                }
+              >
+                {d}
+              </button>
+            );
+          })}
+
+          <span
+            className="mx-1 h-3.5 w-px"
+            style={{ backgroundColor: 'var(--tm-surface-border)' }}
+            aria-hidden="true"
+          />
+
+          <button
+            type="button"
+            onClick={() => setSoundEnabled((s) => !s)}
+            aria-pressed={soundEnabled}
+            aria-label={soundEnabled ? 'Mute keystroke sound' : 'Enable keystroke sound'}
+            className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border transition-colors"
+            style={
+              soundEnabled
+                ? {
+                    backgroundColor: 'var(--tm-pill-active-bg)',
+                    borderColor: 'var(--tm-pill-active-border)',
+                    color: 'var(--tm-text)',
+                  }
+                : {
+                    borderColor: 'transparent',
+                    color: 'var(--tm-subtext)',
+                  }
+            }
+          >
+            {soundEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setCaretEnabled((c) => !c)}
+            aria-pressed={caretEnabled}
+            aria-label="Toggle caret"
+            title="Toggle caret"
+            className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border text-[11px] font-bold transition-colors"
+            style={
+              caretEnabled
+                ? {
+                    backgroundColor: 'var(--tm-pill-active-bg)',
+                    borderColor: 'var(--tm-pill-active-border)',
+                    color: 'var(--tm-text)',
+                  }
+                : {
+                    borderColor: 'transparent',
+                    color: 'var(--tm-subtext)',
+                  }
+            }
+          >
+            I
+          </button>
+        </div>
+      </header>
+
+      {/* Center Stage */}
+      <div className="relative flex min-h-0 flex-1 items-center justify-center px-4 sm:px-8">
+        {engine.status !== 'finished' ? (
+          <div
+            className="relative w-full max-w-[780px] cursor-text"
+            onClick={focusTypingInput}
+          >
+            {/* Visually-hidden input for strict focus isolation + mobile IME */}
+            <input
+              ref={inputRef}
+              type="text"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              aria-label="Typing test input"
+              onKeyDown={handleKeyDown}
+              onInput={handleInputFallback}
+              onFocus={() => {
+                setIsFocused(true);
+                if (engine.status === 'paused') engine.resume();
+              }}
+              onBlur={() => {
+                setIsFocused(false);
+                if (engine.status === 'running') engine.pause();
+              }}
+              className="pointer-events-none absolute h-0 w-0 opacity-0"
+            />
+
+            {/* Header line directly above words */}
+            <div className="mb-3 flex h-7 items-center justify-between">
+              <span
+                className="text-lg font-medium tabular-nums sm:text-xl"
+                style={{
+                  fontFamily: "'Geist Mono', 'JetBrains Mono', monospace",
+                  color: 'var(--tm-accent)',
+                }}
+              >
+                {engine.remainingSec}
+              </span>
+
+              {engine.status === 'running' && (
+                <div
+                  className="inline-flex items-baseline gap-1.5 rounded-full border px-3 py-1 backdrop-blur-md"
+                  style={{
+                    backgroundColor: 'var(--tm-pill-bg)',
+                    borderColor: 'var(--tm-surface-border)',
+                    fontFamily: "'Geist Mono', 'JetBrains Mono', monospace",
+                  }}
+                >
+                  <span className="text-xs font-semibold tabular-nums">
+                    {engine.liveNetWpm}
+                  </span>
+                  <span
+                    className="text-[9.5px] uppercase tracking-wider"
+                    style={{ color: 'var(--tm-subtext)' }}
+                  >
+                    WPM
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* 3-line Clipped Word Viewport */}
+            <div
+              className={`relative overflow-hidden transition-all duration-150 ${
+                !isFocused ? 'blur-[2.5px] opacity-65' : ''
+              }`}
+              style={{ height: 'calc(3 * 2.05 * 1.5rem)' }}
+            >
+              {/* Smooth GPU-accelerated gliding caret */}
+              {caretEnabled && caretPos.visible && isFocused && (
+                <span
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute left-0 top-0 z-10 w-[2px] rounded-full ${
+                    engine.status === 'idle' ? 'animate-pulse' : ''
+                  }`}
+                  style={{
+                    height: `${caretPos.h}px`,
+                    backgroundColor: 'var(--tm-caret)',
+                    transform: `translate3d(${caretPos.x}px, ${caretPos.y}px, 0)`,
+                    transition: reducedMotion ? 'none' : 'transform 70ms ease-out',
+                  }}
+                />
+              )}
+
+              <div
+                ref={wordWrapRef}
+                style={{
+                  transform: `translate3d(0, ${lineOffsetY}px, 0)`,
+                  transition: reducedMotion ? 'none' : 'transform 160ms ease-out',
+                  fontFamily: "'Geist Mono', 'JetBrains Mono', monospace",
+                }}
+                className="flex flex-wrap content-start gap-x-4 text-xl leading-[2.05] sm:text-2xl lg:text-[26px]"
+              >
+                {engine.words.slice(0, Math.max(45, engine.wordIndex + 28)).map((word, wIdx) => {
+                  const typed = engine.typedWords[wIdx] ?? '';
+                  const isActiveWord = wIdx === engine.wordIndex;
+                  const extras =
+                    typed.length > word.length ? typed.slice(word.length).split('') : [];
+
+                  return (
+                    <span
+                      key={`${wIdx}-${word}`}
+                      ref={isActiveWord ? activeWordRef : undefined}
+                      className="inline-flex whitespace-pre"
+                    >
+                      {word.split('').map((ch, cIdx) => {
+                        let color = 'var(--tm-untyped)';
+                        let errClass = '';
+                        if (cIdx < typed.length) {
+                          if (typed[cIdx] === ch) {
+                            color = 'var(--tm-text)';
+                          } else {
+                            color = 'var(--tm-error)';
+                            errClass = 'underline decoration-2 underline-offset-4';
+                          }
+                        } else if (wIdx < engine.wordIndex) {
+                          color = 'var(--tm-error-extra)';
+                          errClass = 'underline decoration-1 underline-offset-4 opacity-70';
+                        }
+
+                        return (
+                          <span
+                            key={cIdx}
+                            data-char={isActiveWord ? cIdx : undefined}
+                            className={errClass}
+                            style={{ color }}
+                          >
+                            {ch}
+                          </span>
+                        );
+                      })}
+                      {extras.map((ex, eIdx) => (
+                        <span
+                          key={`ex-${eIdx}`}
+                          data-char={isActiveWord ? word.length + eIdx : undefined}
+                          className="underline decoration-2 underline-offset-4 opacity-80"
+                          style={{ color: 'var(--tm-error-extra)' }}
+                        >
+                          {ex}
+                        </span>
+                      ))}
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Scoped unfocused blur/resume overlay */}
+            {!isFocused && (
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 top-10 flex items-center justify-center">
+                <div
+                  className="rounded-full border px-4 py-2 font-mono text-xs font-medium shadow-sm backdrop-blur-md"
+                  style={{
+                    backgroundColor: 'var(--tm-surface)',
+                    borderColor: 'var(--tm-surface-border)',
+                    color: 'var(--tm-text)',
+                  }}
+                >
+                  {engine.status === 'paused' ? 'Click to resume' : 'Click to focus & type'}
+                </div>
+              </div>
+            )}
+          </div>
+        ) : (
+          /* ==================== RESULTS VIEW ==================== */
+          results && (
+            <div
+              className="flex max-h-full w-full max-w-[820px] flex-col gap-3 overflow-y-auto py-2"
+              data-lenis-prevent
+            >
+              {/* Top Row: Hero WPM/ACC + Dual-Axis Chart */}
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-[175px_1fr] lg:grid-cols-[195px_1fr]">
+                {/* Left Hero Card */}
+                <div
+                  className="flex flex-col justify-between gap-3 rounded-2xl border p-4 sm:p-5"
+                  style={{
+                    backgroundColor: 'var(--tm-surface)',
+                    borderColor: 'var(--tm-surface-border)',
+                  }}
+                >
+                  <div className="flex flex-col gap-2.5">
+                    <div>
+                      <p
+                        className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em]"
+                        style={{ color: 'var(--tm-subtext)' }}
+                      >
+                        WPM
+                      </p>
+                      <p
+                        className="text-4xl font-bold leading-none tabular-nums sm:text-5xl"
+                        style={{ fontFamily: "'Geist Mono', 'JetBrains Mono', monospace" }}
+                      >
+                        {results.netWpm}
+                      </p>
+                    </div>
+                    <div>
+                      <p
+                        className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em]"
+                        style={{ color: 'var(--tm-subtext)' }}
+                      >
+                        ACC
+                      </p>
+                      <p
+                        className="text-3xl font-bold leading-none tabular-nums sm:text-4xl"
+                        style={{ fontFamily: "'Geist Mono', 'JetBrains Mono', monospace" }}
+                      >
+                        {results.accuracy}
+                        <span
+                          className="ml-0.5 text-lg font-medium"
+                          style={{ color: 'var(--tm-subtext)' }}
+                        >
+                          %
+                        </span>
+                      </p>
+                    </div>
+                  </div>
+
+                  <span
+                    className="inline-flex w-fit rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-medium"
+                    style={{
+                      backgroundColor: 'var(--tm-pill-bg)',
+                      borderColor: 'var(--tm-surface-border)',
+                      color: 'var(--tm-subtext)',
+                    }}
+                  >
+                    {results.duration}s · {theme.name}
+                  </span>
+                </div>
+
+                {/* Right Chart Card */}
+                <div
+                  className="flex flex-col rounded-2xl border p-3.5 sm:p-4"
+                  style={{
+                    backgroundColor: 'var(--tm-surface)',
+                    borderColor: 'var(--tm-surface-border)',
+                  }}
+                >
+                  <ResultsChart timeline={results.timeline} theme={theme} />
+                </div>
+              </div>
+
+              {/* Middle 5-Stat Row */}
+              <div
+                className="grid grid-cols-2 gap-3 rounded-2xl border px-4 py-3 sm:grid-cols-5 sm:px-6"
+                style={{
+                  backgroundColor: 'var(--tm-surface)',
+                  borderColor: 'var(--tm-surface-border)',
+                  fontFamily: "'Geist Mono', 'JetBrains Mono', monospace",
+                }}
+              >
+                <div>
+                  <p className="text-[9.5px] uppercase tracking-wider" style={{ color: 'var(--tm-subtext)' }}>
+                    RAW
+                  </p>
+                  <p className="mt-0.5 text-lg font-bold tabular-nums">{results.rawWpm}</p>
+                </div>
+
+                <div>
+                  <p className="text-[9.5px] uppercase tracking-wider" style={{ color: 'var(--tm-subtext)' }}>
+                    CONSISTENCY
+                  </p>
+                  <p className="mt-0.5 text-lg font-bold tabular-nums">
+                    {results.consistency}%
+                  </p>
+                </div>
+
+                <div title="correct / incorrect / extra / missed">
+                  <p className="text-[9.5px] uppercase tracking-wider" style={{ color: 'var(--tm-subtext)' }}>
+                    CHARACTERS
+                  </p>
+                  <p className="mt-0.5 text-lg font-bold tabular-nums">
+                    {results.characters.correct}
+                    <span className="opacity-45">/</span>
+                    <span style={{ color: 'var(--tm-error)' }}>{results.characters.incorrect}</span>
+                    <span className="opacity-45">/</span>
+                    <span style={{ color: 'var(--tm-subtext)' }}>{results.characters.extra}</span>
+                    <span className="opacity-45">/</span>
+                    <span style={{ color: 'var(--tm-subtext)' }}>{results.characters.missed}</span>
+                  </p>
+                </div>
+
+                <div title="correct / incorrect">
+                  <p className="text-[9.5px] uppercase tracking-wider" style={{ color: 'var(--tm-subtext)' }}>
+                    WORDS
+                  </p>
+                  <p className="mt-0.5 text-lg font-bold tabular-nums">
+                    {results.words.correct}
+                    <span className="opacity-45">/</span>
+                    <span style={{ color: 'var(--tm-error)' }}>{results.words.incorrect}</span>
+                  </p>
+                </div>
+
+                <div>
+                  <p className="text-[9.5px] uppercase tracking-wider" style={{ color: 'var(--tm-subtext)' }}>
+                    TIME
+                  </p>
+                  <p className="mt-0.5 text-lg font-bold tabular-nums">{results.duration}s</p>
+                </div>
+              </div>
+
+              {/* Bottom Restart Action */}
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => handleRestart()}
+                  className="inline-flex cursor-pointer items-center gap-2 rounded-full px-5 py-2 text-xs font-semibold transition-transform hover:scale-[1.02] active:scale-[0.98]"
+                  style={{
+                    backgroundColor: 'var(--tm-btn-bg)',
+                    color: 'var(--tm-btn-text)',
+                  }}
+                >
+                  <RotateCw className="h-3.5 w-3.5" />
+                  Restart Test
+                </button>
+                <span className="flex items-center gap-1 font-mono text-[10px]" style={{ color: 'var(--tm-subtext)' }}>
+                  <kbd
+                    className="rounded border px-1.5 py-0.5 text-[9.5px]"
+                    style={{ backgroundColor: 'var(--tm-kbd-bg)', borderColor: 'var(--tm-kbd-border)' }}
+                  >
+                    Tab
+                  </kbd>
+                  +
+                  <kbd
+                    className="rounded border px-1.5 py-0.5 text-[9.5px]"
+                    style={{ backgroundColor: 'var(--tm-kbd-bg)', borderColor: 'var(--tm-kbd-border)' }}
+                  >
+                    Enter
+                  </kbd>
+                  to restart
+                </span>
+              </div>
+            </div>
+          )
+        )}
       </div>
 
-      {/* Center Typing Arena / Result Summary */}
-      {finished ? (
-        <div className="my-5 flex flex-1 flex-col items-center justify-center rounded-[12px] border-2 border-[#E5A00D] bg-[#1D1D30] p-6 text-center">
-          <div className="inline-flex items-center gap-2 rounded-full border-2 border-[#11111F] bg-[#E5A00D] px-3.5 py-1 font-mono text-[11px] font-bold uppercase text-[#11111F]">
-            <Award className="h-3.5 w-3.5" />
-            Run Complete · {duration}s
-          </div>
+      {/* Bottom Footer Bar */}
+      <footer
+        className={`z-10 flex shrink-0 flex-wrap items-center justify-between gap-2 px-4 pb-3.5 text-[11px] transition-opacity duration-200 sm:px-6 sm:pb-4 ${chromeOpacityClass}`}
+        style={{
+          color: 'var(--tm-subtext)',
+          fontFamily: "'Geist Mono', 'JetBrains Mono', monospace",
+        }}
+      >
+        {/* Left: GitHub link */}
+        <a
+          href="https://github.com/owem11/typing-master"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1.5 transition-opacity hover:opacity-100"
+        >
+          <Github className="h-3.5 w-3.5" />
+          github
+        </a>
 
-          <div className="mt-5 grid w-full max-w-md grid-cols-3 gap-3">
-            <div className="rounded-[10px] border border-white/15 bg-[#11111F] p-3.5">
-              <div className="font-mono text-[10px] uppercase text-white/55">WPM</div>
-              <div className="mt-1 font-display text-3xl font-bold text-[#FFD426]">
-                {stats.wpm}
+        {/* Center: Tab + Enter restart hint */}
+        <div className="hidden items-center gap-1 sm:flex">
+          <kbd
+            className="rounded border px-1.5 py-0.5 text-[9.5px]"
+            style={{
+              backgroundColor: 'var(--tm-kbd-bg)',
+              borderColor: restartArmed ? 'var(--tm-accent)' : 'var(--tm-kbd-border)',
+              color: restartArmed ? 'var(--tm-accent)' : 'var(--tm-text)',
+            }}
+          >
+            Tab
+          </kbd>
+          <span>+</span>
+          <kbd
+            className="rounded border px-1.5 py-0.5 text-[9.5px]"
+            style={{
+              backgroundColor: 'var(--tm-kbd-bg)',
+              borderColor: restartArmed ? 'var(--tm-accent)' : 'var(--tm-kbd-border)',
+              color: restartArmed ? 'var(--tm-accent)' : 'var(--tm-text)',
+            }}
+          >
+            Enter
+          </kbd>
+          <span className="ml-1">to restart</span>
+        </div>
+
+        {/* Right: Theme dropdown pill + random button */}
+        <div className="flex items-center gap-1.5">
+          <div ref={themeMenuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setThemeMenuOpen((o) => !o)}
+              aria-expanded={themeMenuOpen}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10.5px] font-medium backdrop-blur-md transition-opacity hover:opacity-90"
+              style={{
+                backgroundColor: 'var(--tm-pill-bg)',
+                borderColor: 'var(--tm-surface-border)',
+                color: 'var(--tm-text)',
+              }}
+            >
+              <span
+                className="h-2 w-2 rounded-full border border-white/25"
+                style={{ backgroundColor: theme.accent }}
+              />
+              {theme.name}
+              <ChevronDown className={`h-3 w-3 transition-transform ${themeMenuOpen ? 'rotate-180' : ''}`} />
+            </button>
+
+            {themeMenuOpen && (
+              <div
+                role="menu"
+                className="absolute bottom-full right-0 z-30 mb-1.5 w-40 overflow-hidden rounded-xl border p-1 shadow-xl backdrop-blur-md"
+                style={{
+                  backgroundColor: 'var(--tm-surface)',
+                  borderColor: 'var(--tm-surface-border)',
+                }}
+              >
+                {CURATED_THEMES.map((t) => {
+                  const active = t.id === theme.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setTheme(t);
+                        setThemeMenuOpen(false);
+                      }}
+                      className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] font-medium transition-colors"
+                      style={{
+                        backgroundColor: active ? 'var(--tm-pill-active-bg)' : 'transparent',
+                        color: active ? 'var(--tm-text)' : 'var(--tm-subtext)',
+                      }}
+                    >
+                      <span
+                        className="h-2.5 w-2.5 rounded-full border border-black/20"
+                        style={{ backgroundColor: t.bg === '#0B0C0F' ? '#232732' : t.accent }}
+                      />
+                      {t.name}
+                    </button>
+                  );
+                })}
               </div>
-            </div>
-            <div className="rounded-[10px] border border-white/15 bg-[#11111F] p-3.5">
-              <div className="font-mono text-[10px] uppercase text-white/55">Accuracy</div>
-              <div className="mt-1 font-display text-3xl font-bold text-[#00E676]">
-                {stats.accuracy}%
-              </div>
-            </div>
-            <div className="rounded-[10px] border border-white/15 bg-[#11111F] p-3.5">
-              <div className="font-mono text-[10px] uppercase text-white/55">Ok / Err</div>
-              <div className="mt-1 font-display text-2xl font-bold text-white">
-                {stats.correctChars}
-                <span className="text-white/35">/</span>
-                <span className="text-[#FF3358]">{stats.errorChars}</span>
-              </div>
-            </div>
+            )}
           </div>
 
           <button
             type="button"
-            onClick={() => resetTest(duration, true)}
-            className="mt-6 inline-flex items-center gap-2 rounded-[9px] border-2 border-[#11111F] bg-[#FFD426] px-5 py-2.5 font-display text-sm font-bold uppercase tracking-wider text-[#11111F] brutal-shadow-sm transition-transform hover:-translate-y-0.5 cursor-pointer"
+            onClick={() => setTheme(generateRandomTheme())}
+            className="inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-1 text-[10.5px] font-medium backdrop-blur-md transition-opacity hover:opacity-90"
+            style={{
+              backgroundColor: 'var(--tm-pill-bg)',
+              borderColor: 'var(--tm-surface-border)',
+              color: 'var(--tm-text)',
+            }}
           >
-            <RotateCcw className="h-4 w-4" />
-            Try again
+            <Shuffle className="h-3 w-3" />
+            random
           </button>
         </div>
-      ) : (
-        <div
-          onClick={focusInput}
-          className={`relative my-5 flex flex-1 cursor-text flex-col justify-center overflow-hidden rounded-[12px] border-2 bg-[#10101B] p-5 transition-colors sm:p-7 ${
-            isFocused ? 'border-[#E5A00D]' : 'border-white/15'
-          }`}
-        >
-          {/* Hidden strictly-isolated typing input */}
-          <input
-            ref={inputRef}
-            type="text"
-            value={currentInput}
-            onChange={(e) => handleInputChange(e.target.value)}
-            onKeyDown={handleKeyDown}
-            onFocus={() => setIsFocused(true)}
-            onBlur={() => setIsFocused(false)}
-            autoComplete="off"
-            autoCorrect="off"
-            autoCapitalize="off"
-            spellCheck={false}
-            aria-label="Typing test input"
-            className="sr-only"
-          />
-
-          {/* Scroll-isolated word display */}
-          <div
-            ref={wordsBoxRef}
-            className="relative max-h-[168px] overflow-hidden font-mono text-xl leading-[2.1] tracking-wide select-none sm:text-2xl"
-          >
-            <div className="flex flex-wrap gap-x-3 gap-y-1">
-              {words.slice(0, wordIndex + 40).map((word, wIdx) => {
-                const isPast = wIdx < wordIndex;
-                const isCurrent = wIdx === wordIndex;
-                const typed = isPast ? (typedWords[wIdx] ?? '') : isCurrent ? currentInput : '';
-                const extraChars =
-                  typed.length > word.length ? typed.slice(word.length) : '';
-
-                return (
-                  <span
-                    key={`${wIdx}-${word}`}
-                    ref={isCurrent ? activeWordRef : undefined}
-                    className={`relative inline-flex ${
-                      isPast && typed !== word
-                        ? 'underline decoration-[#FF3358] decoration-2 underline-offset-4'
-                        : ''
-                    }`}
-                  >
-                    {word.split('').map((char, cIdx) => {
-                      let colorClass = 'text-white/35';
-                      if (cIdx < typed.length) {
-                        colorClass =
-                          typed[cIdx] === char
-                            ? 'text-[#F4F1EA]'
-                            : 'bg-[#FF3358]/25 text-[#FF6B84] rounded-[2px]';
-                      }
-                      const showCaret = isCurrent && isFocused && cIdx === typed.length;
-                      return (
-                        <span key={cIdx} className={`relative ${colorClass}`}>
-                          {showCaret && (
-                            <span
-                              className="absolute top-1.5 bottom-1.5 -left-[1px] w-[2px] bg-[#FFD426] animate-pulse"
-                              aria-hidden="true"
-                            />
-                          )}
-                          {char}
-                        </span>
-                      );
-                    })}
-
-                    {extraChars.split('').map((extra, eIdx) => (
-                      <span
-                        key={`extra-${eIdx}`}
-                        className="rounded-[2px] bg-[#FF3358]/35 text-[#FF8A9E]"
-                      >
-                        {extra}
-                      </span>
-                    ))}
-
-                    {isCurrent && isFocused && typed.length >= word.length && (
-                      <span
-                        className="inline-block h-[1.2em] w-[2px] translate-y-[0.25em] bg-[#FFD426] animate-pulse"
-                        aria-hidden="true"
-                      />
-                    )}
-                  </span>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Unfocused click-to-type overlay */}
-          {!isFocused && (
-            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-[#10101B]/68 backdrop-blur-[2px]">
-              <div className="inline-flex items-center gap-2 rounded-[10px] border-2 border-[#11111F] bg-[#E5A00D] px-5 py-2.5 font-display text-sm font-bold uppercase tracking-wider text-[#11111F] brutal-shadow-sm">
-                <Keyboard className="h-4 w-4" />
-                Click here &amp; start typing
-              </div>
-              <span className="mt-2.5 font-mono text-[10px] text-white/75">
-                Space submits word · Esc releases keyboard
-              </span>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Footer Micro-Tip */}
-      <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] text-white/50">
-        <span>
-          {isFocused ? 'KEYBOARD CAPTURED · ESC TO RELEASE' : 'PAGE SCROLL UNLOCKED'}
-        </span>
-        <span>typing-master · Local word bank · Zero backend</span>
-      </div>
+      </footer>
     </div>
   );
 }

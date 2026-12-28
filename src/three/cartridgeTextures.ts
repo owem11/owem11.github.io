@@ -1606,32 +1606,91 @@ function drawFrontScreenTexture(
     ctx.fillText('FLIP', topX + topW - 45, topY + 12);
     ctx.textAlign = 'left';
 
-    // Left white/dark typing screen
-    ctx.fillStyle = '#141422';
-    roundRect(ctx, topX + 24, topY + 38, topW * 0.56, 186, 8);
+    // Flipped Layout: LEFT (~30%) dark title/pitch/white CTA, RIGHT (~70%) Obsidian typing-master screen
+    const lfx = topX + 26;
+    const lfw = topW * 0.28;
+    ctx.fillStyle = INK;
+    ctx.font = `700 32px ${DISPLAY_FONT}`;
+    ctx.fillText('Typing Master', lfx, topY + 68);
+    ctx.fillStyle = 'rgba(17,17,31,0.72)';
+    roundRect(ctx, lfx, topY + 100, lfw * 0.92, 8, 4);
     ctx.fill();
+    roundRect(ctx, lfx, topY + 116, lfw * 0.78, 8, 4);
+    ctx.fill();
+    roundRect(ctx, lfx, topY + 132, lfw * 0.62, 8, 4);
+    ctx.fill();
+    // Crisp white OPEN THE FULL WEBSITE button pill matching ProjectSection.tsx
+    ctx.fillStyle = '#FFFFFF';
+    roundRect(ctx, lfx, topY + 164, Math.min(200, lfw * 0.88), 34, 7);
+    ctx.fill();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.fillStyle = INK;
+    ctx.font = `700 10px ${DISPLAY_FONT}`;
+    ctx.textAlign = 'center';
+    ctx.fillText('OPEN THE FULL WEBSITE', lfx + Math.min(200, lfw * 0.88) / 2, topY + 181);
+    ctx.textAlign = 'left';
+
+    // Right (~70%): Black-top utility frame + deep Obsidian #0B0C0F typing screen
+    const scX = topX + topW * 0.32;
+    const scY = topY + 34;
+    const scW = topW * 0.68 - 22;
+    const scH = 198;
+    ctx.save();
+    roundRect(ctx, scX, scY, scW, scH, 8);
+    ctx.clip();
+    // Utility bar
+    ctx.fillStyle = INK;
+    ctx.fillRect(scX, scY, scW, 20);
+    ctx.fillStyle = '#FFD426';
+    ctx.font = `700 8px ${MONO_FONT}`;
+    ctx.fillText('>_ Typing Master', scX + 10, scY + 10);
+    // Obsidian background
+    ctx.fillStyle = '#0B0C0F';
+    ctx.fillRect(scX, scY + 20, scW, scH - 20);
+    // Subtle top glow
+    const tg = ctx.createRadialGradient(scX + scW / 2, scY + 20, 10, scX + scW / 2, scY + 20, scW * 0.5);
+    tg.addColorStop(0, 'rgba(34,40,52,0.7)');
+    tg.addColorStop(1, 'rgba(11,12,15,0)');
+    ctx.fillStyle = tg;
+    ctx.fillRect(scX, scY + 20, scW, scH - 20);
+    // Top-left brand mark + top-right frosted 15 30 60 120 pill
+    ctx.fillStyle = '#F3F5F8';
+    ctx.font = `600 9px ${BODY_FONT}`;
+    ctx.fillText('typing-master', scX + 16, scY + 36);
+    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    roundRect(ctx, scX + scW - 126, scY + 27, 110, 18, 9);
+    ctx.fill();
+    ctx.fillStyle = '#F3F5F8';
+    ctx.font = `600 8px ${MONO_FONT}`;
+    ctx.fillText('15  30  60  120', scX + scW - 114, scY + 36);
+    // Centered countdown 15 + 3 word lines with crisp white caret
+    ctx.fillStyle = '#F3F5F8';
+    ctx.font = `600 13px ${MONO_FONT}`;
+    ctx.fillText('15', scX + 54, scY + 72);
+    ctx.fillStyle = '#5C6270';
+    ctx.font = `500 15px ${MONO_FONT}`;
+    ctx.fillText('diameter thin hung born brass break', scX + 54, scY + 100);
+    ctx.fillStyle = '#F3F5F8';
+    ctx.fillRect(scX + 52, scY + 91, 2, 18);
+    ctx.fillStyle = '#5C6270';
+    ctx.fillText('trunk breeze thread family curious', scX + 54, scY + 124);
+    ctx.fillText('suddenly chance group world quiet', scX + 54, scY + 148);
+    // Bottom Tab + Enter & Obsidian pill
+    ctx.fillStyle = '#8A909E';
+    ctx.font = `500 8px ${MONO_FONT}`;
+    ctx.textAlign = 'center';
+    ctx.fillText('Tab + Enter to restart', scX + scW / 2, scY + scH - 14);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#F3F5F8';
+    ctx.fillText('Obsidian ▾', scX + scW - 14, scY + scH - 14);
+    ctx.textAlign = 'left';
+    ctx.restore();
+    roundRect(ctx, scX, scY, scW, scH, 8);
     ctx.strokeStyle = INK;
     ctx.lineWidth = 3;
     ctx.stroke();
-    ctx.fillStyle = '#E5A00D';
-    roundRect(ctx, topX + 40, topY + 54, topW * 0.56 - 32, 30, 6);
-    ctx.fill();
-    ctx.fillStyle = INK;
-    ctx.font = `700 13px ${MONO_FONT}`;
-    ctx.fillText('15s / 30s · LIVE WPM · ACC%', topX + 56, topY + 69);
-    ctx.fillStyle = '#F4F1EA';
-    ctx.font = `600 22px ${MONO_FONT}`;
-    ctx.fillText('code. plug in. run_', topX + 44, topY + 136);
-    // Right text lines
-    const rtx = topX + topW * 0.61;
-    ctx.fillStyle = INK;
-    ctx.font = `700 32px ${DISPLAY_FONT}`;
-    ctx.fillText('typing-master', rtx, topY + 86);
-    ctx.fillStyle = 'rgba(17,17,31,0.65)';
-    roundRect(ctx, rtx, topY + 118, topW * 0.32, 10, 4);
-    ctx.fill();
-    roundRect(ctx, rtx, topY + 138, topW * 0.25, 10, 4);
-    ctx.fill();
     // Bottom full-width gold PCB pins strip
     drawFullWidthGoldPins(topX, topY + topH - 14, topW, 14);
 
