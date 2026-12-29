@@ -6,10 +6,14 @@ import {
   type PrimaryType,
   type ProjectItem,
 } from '../data/projects';
+import { scrollState } from './scrollStore';
 
 export interface CartridgeMeta {
   id: string;
   serial: string;
+  backSerial?: string;
+  backVersion?: string;
+  backMode?: string;
   title: string;
   navLabel: string;
   shortPitch: string;
@@ -80,12 +84,75 @@ function resolvePreviewImageUrl(meta: {
 const textureCache = new Map<string, CartridgeTextureBundle>();
 const bundleMetaMap = new Map<string, { meta: CartridgeMeta; slotLabel: string; slotNumber: number }>();
 const previewImageCache = new Map<string, HTMLImageElement>();
+const edgeColorCache = new Map<string, string>();
 let nameplateCache: { texture: THREE.CanvasTexture; canvas: HTMLCanvasElement } | null = null;
 let fontsReadyBound = false;
 let lastRefWidth =
   typeof document !== 'undefined'
-    ? Math.max(document.documentElement.clientWidth || window.innerWidth, 1280)
+    ? (document.documentElement.clientWidth || window.innerWidth || 1440)
     : 1440;
+let lastRefHeight =
+  typeof window !== 'undefined' ? (window.innerHeight || 768) : 768;
+let lastRefNavH = 64;
+
+function getLiveViewportMetrics() {
+  const vw =
+    typeof document !== 'undefined'
+      ? document.documentElement.clientWidth || window.innerWidth || 1440
+      : 1440;
+  const vh = typeof window !== 'undefined' ? window.innerHeight || 768 : 768;
+  const navEl =
+    typeof document !== 'undefined' ? document.querySelector('header, nav') : null;
+  const navH = navEl ? navEl.getBoundingClientRect().height : 64;
+  return { vw, vh, navH };
+}
+
+function sampleEdgeBackgroundColor(
+  img: HTMLImageElement,
+  url: string,
+  fallback: string,
+): string {
+  const cached = edgeColorCache.get(url);
+  if (cached) return cached;
+  try {
+    const sampleCanvas = document.createElement('canvas');
+    sampleCanvas.width = 1;
+    sampleCanvas.height = 1;
+    const sctx = sampleCanvas.getContext('2d');
+    if (sctx && img.naturalWidth > 12 && img.naturalHeight > 12) {
+      sctx.drawImage(img, 6, 6, 1, 1, 0, 0, 1, 1);
+      const data = sctx.getImageData(0, 0, 1, 1).data;
+      if (data[3] > 200) {
+        const hex = `#${data[0].toString(16).padStart(2, '0')}${data[1].toString(16).padStart(2, '0')}${data[2].toString(16).padStart(2, '0')}`;
+        edgeColorCache.set(url, hex);
+        return hex;
+      }
+    }
+  } catch {
+    // Fall back cleanly to meta.color on tainted canvas
+  }
+  return fallback;
+}
+
+function drawFittedText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  maxWidth: number,
+  baseSize: number,
+  minSize: number,
+  weight: string,
+  fontFamily: string,
+) {
+  let size = baseSize;
+  ctx.font = `${weight} ${size}px ${fontFamily}`;
+  while (size > minSize && ctx.measureText(text).width > maxWidth) {
+    size -= 1;
+    ctx.font = `${weight} ${size}px ${fontFamily}`;
+  }
+  ctx.fillText(text, x, y, maxWidth);
+}
 
 export function toCartridgeMeta(
   item: ProjectItem | typeof MORE_CARTRIDGE_META,
@@ -94,6 +161,9 @@ export function toCartridgeMeta(
     return {
       id: item.id,
       serial: item.serial,
+      backSerial: item.backSerial,
+      backVersion: item.backVersion,
+      backMode: item.backMode,
       title: item.title,
       navLabel: item.navLabel,
       shortPitch: item.shortPitch,
@@ -133,6 +203,9 @@ function makeCacheKey(meta: CartridgeMeta): string {
   return [
     meta.id,
     meta.serial,
+    meta.backSerial ?? '',
+    meta.backVersion ?? '',
+    meta.backMode ?? '',
     meta.title,
     meta.navLabel,
     meta.color,
@@ -1578,31 +1651,44 @@ function drawFrontScreenTexture(
   ctx.fillStyle = meta.color;
   ctx.fillRect(0, 0, W, H);
 
-  // Optional real screenshot override (contain-fit on exact meta.color so nothing gets cropped)
+  // Optional real screenshot override matching SceneController's exact vw x vh + navH letterbox
   const previewUrl = resolvePreviewImageUrl(meta);
   const loadedImg = previewUrl ? previewImageCache.get(previewUrl) : undefined;
-  if (loadedImg && loadedImg.complete && loadedImg.naturalWidth > 0) {
-    const imgAspect = loadedImg.naturalWidth / loadedImg.naturalHeight;
-    const boxAspect = W / H;
-    let drawW = W;
-    let drawH = H;
-    let drawX = 0;
-    let drawY = 0;
-    if (imgAspect > boxAspect) {
-      drawW = W;
-      drawH = W / imgAspect;
-      drawX = 0;
-      // Anchor the More tray flush at bottom edge since its lower cards continue below the fold
-      drawY = meta.isMoreBay ? H - drawH : (H - drawH) / 2;
-    } else {
-      drawH = H;
-      drawW = H * imgAspect;
-      drawX = (W - drawW) / 2;
-      drawY = 0;
-    }
+  if (previewUrl && loadedImg && loadedImg.complete && loadedImg.naturalWidth > 0) {
+    const bgHex = sampleEdgeBackgroundColor(loadedImg, previewUrl, meta.color);
+    ctx.fillStyle = bgHex;
+    ctx.fillRect(0, 0, W, H);
+
+    const { vw, vh, navH } = getLiveViewportMetrics();
+    lastRefWidth = vw;
+    lastRefHeight = vh;
+    lastRefNavH = navH;
+
+    // Inset-crop 2 px from all 4 source edges to eliminate faint 1 px snip hairlines
+    const crop = 2;
+    const srcX = loadedImg.naturalWidth > crop * 2 ? crop : 0;
+    const srcY = loadedImg.naturalHeight > crop * 2 ? crop : 0;
+    const srcW = Math.max(1, loadedImg.naturalWidth - srcX * 2);
+    const srcH = Math.max(1, loadedImg.naturalHeight - srcY * 2);
+
+    // Mirror SceneController's exact scaleEl fit inside the W x H (1440 x 768) canvas
+    const viewScale = Math.min(W / vw, H / vh);
+    const viewX = (W - vw * viewScale) / 2;
+    const viewY = (H - vh * viewScale) / 2;
+    const destX = viewX;
+    const destY = viewY + navH * viewScale;
+    const destW = vw * viewScale;
+    const destH = Math.max(1, (vh - navH) * viewScale);
+
+    const fit = Math.min(destW / srcW, destH / srcH);
+    const drawW = srcW * fit;
+    const drawH = srcH * fit;
+    const drawX = destX + (destW - drawW) / 2;
+    const drawY = destY + (destH - drawH) / 2;
+
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(loadedImg, drawX, drawY, drawW, drawH);
+    ctx.drawImage(loadedImg, srcX, srcY, srcW, srcH, drawX, drawY, drawW, drawH);
     return;
   }
 
@@ -1987,18 +2073,22 @@ function drawBackTexture(canvas: HTMLCanvasElement, meta: CartridgeMeta) {
   ctx.fillText('SPEC LABEL', w - 48, 64);
   ctx.textAlign = 'left';
 
+  const serialText = meta.backSerial || meta.serial;
+  const versionText = meta.backVersion || meta.version;
+  const modeText = meta.backMode || 'CLIENT-SIDE';
+
   const rows: Array<[string, string]> = meta.isMoreBay
     ? [
-        ['SERIAL', meta.serial],
+        ['SERIAL', serialText],
         ['BONUS RIGS', `${meta.overflowCount ?? 0} CARTRIDGE`],
         ['EXTRA REPOS', `${meta.repoCount ?? 0} ARCHIVED`],
-        ['EDITION', `${meta.version} · ${meta.year}`],
+        ['EDITION', `${versionText} · ${meta.year}`],
       ]
     : [
-        ['SERIAL', meta.serial],
-        ['VERSION', meta.version],
+        ['SERIAL', serialText],
+        ['VERSION', versionText],
         ['YEAR', meta.year],
-        ['MODE', 'CLIENT-SIDE'],
+        ['MODE', modeText],
       ];
 
   rows.forEach(([label, val], idx) => {
@@ -2020,8 +2110,7 @@ function drawBackTexture(canvas: HTMLCanvasElement, meta: CartridgeMeta) {
     ctx.fillText(label, rx + 18, ry + 12);
 
     ctx.fillStyle = INK;
-    ctx.font = `700 26px ${MONO_FONT}`;
-    ctx.fillText(val, rx + 18, ry + 36);
+    drawFittedText(ctx, val, rx + 18, ry + 37, 404, 26, 15, '700', MONO_FONT);
   });
 
   ctx.fillStyle = '#4A4A5E';
@@ -2174,8 +2263,11 @@ function loadOptionalPreviewImage(url: string) {
       if (!metaEntry) return;
       if (resolvePreviewImageUrl(metaEntry.meta) !== url) return;
       drawFrontScreenTexture(bundle.frontCanvas, metaEntry.meta, metaEntry.slotLabel);
+      bundle.front.colorSpace = THREE.SRGBColorSpace;
+      bundle.front.anisotropy = 4;
       bundle.front.needsUpdate = true;
     });
+    scrollState.onFrameInvalidate?.();
   };
   img.src = url;
   previewImageCache.set(url, img);
@@ -2277,17 +2369,36 @@ export function getCartridgeFrontScreenTexture(
   return getCartridgeTextures(meta, slotIndex).front;
 }
 
-export function refreshScreenTexturesIfNeeded(viewportWidth: number) {
-  const nextRef = Math.max(viewportWidth, 1280);
-  if (Math.abs(nextRef - lastRefWidth) <= 120) return;
-  lastRefWidth = nextRef;
+export function refreshScreenTexturesIfNeeded(
+  viewportWidth?: number,
+  viewportHeight?: number,
+) {
+  const live = getLiveViewportMetrics();
+  const nextW = viewportWidth ?? live.vw;
+  const nextH = viewportHeight ?? live.vh;
+  const nextNavH = live.navH;
+
+  if (
+    Math.abs(nextW - lastRefWidth) <= 16 &&
+    Math.abs(nextH - lastRefHeight) <= 16 &&
+    Math.abs(nextNavH - lastRefNavH) <= 2
+  ) {
+    return;
+  }
+
+  lastRefWidth = nextW;
+  lastRefHeight = nextH;
+  lastRefNavH = nextNavH;
 
   textureCache.forEach((bundle) => {
     const entry = bundleMetaMap.get(bundle.key);
     if (!entry) return;
     drawFrontScreenTexture(bundle.frontCanvas, entry.meta, entry.slotLabel);
+    bundle.front.colorSpace = THREE.SRGBColorSpace;
+    bundle.front.anisotropy = 4;
     bundle.front.needsUpdate = true;
   });
+  scrollState.onFrameInvalidate?.();
 }
 
 export function getDeckNameplateTexture(): THREE.CanvasTexture {

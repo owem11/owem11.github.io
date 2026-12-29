@@ -12,6 +12,9 @@ export type PrimaryType = 'app' | 'website';
 export interface ProjectItem {
   id: string;
   serial: string;
+  backSerial?: string;
+  backVersion?: string;
+  backMode?: string;
   title: string;
   navLabel: string;
   shortPitch: string;
@@ -55,6 +58,9 @@ export const projects: ProjectItem[] = [
   {
     id: 'deepfake',
     serial: 'OWEM-01',
+    backSerial: 'Multimodal-Deepfake-Detection',
+    backVersion: 'v1.4',
+    backMode: 'Thesis',
     title: 'Multimodal Deepfake Detection',
     navLabel: 'Deepfake',
     shortPitch:
@@ -77,6 +83,9 @@ export const projects: ProjectItem[] = [
   {
     id: 'nirvana',
     serial: 'OWEM-02',
+    backSerial: 'nirvana-lucid-control',
+    backVersion: 'v09.0',
+    backMode: 'Windows Application',
     title: 'Nirvana Lucid Control',
     navLabel: 'Nirvana',
     shortPitch:
@@ -98,6 +107,9 @@ export const projects: ProjectItem[] = [
   {
     id: 'mediahub',
     serial: 'OWEM-03',
+    backSerial: 'MediaHub-Releases',
+    backVersion: 'v1.4',
+    backMode: 'Android Application',
     title: 'MediaHub',
     navLabel: 'MediaHub',
     shortPitch: 'Unified mobile library app to discover, track, and chat over media collections.',
@@ -118,6 +130,9 @@ export const projects: ProjectItem[] = [
   {
     id: 'animerch',
     serial: 'OWEM-04',
+    backSerial: 'animerch',
+    backVersion: 'v2',
+    backMode: 'website',
     title: 'Animerch',
     navLabel: 'Animerch',
     shortPitch:
@@ -140,6 +155,9 @@ export const projects: ProjectItem[] = [
   {
     id: 'raycast',
     serial: 'OWEM-05',
+    backSerial: 'RayCasting01',
+    backVersion: 'v2',
+    backMode: 'Windows Application',
     title: 'RayCast',
     navLabel: 'RayCast',
     shortPitch:

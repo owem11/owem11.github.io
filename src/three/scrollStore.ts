@@ -5,6 +5,12 @@ export interface SlotDomHandle {
   color: string;
 }
 
+export interface InspectUiState {
+  visible: boolean;
+  isFlippedBack: boolean;
+  slotLabel: string;
+}
+
 export interface ScrollState {
   heroProgress: number;
   approachProgresses: number[];
@@ -19,7 +25,15 @@ export interface ScrollState {
   onJumpComplete: (() => void) | null;
   cardSpinX: number;
   cardSpinY: number;
+  targetSpinX: number;
+  targetSpinY: number;
   isSpinningCard: boolean;
+  isDraggingCard: boolean;
+  inspectableSlotIndex: number;
+  settleFlipDeadline: number;
+  lastSettlingSlotIndex: number;
+  onInspectUiChange: ((state: InspectUiState) => void) | null;
+  onFrameInvalidate: (() => void) | null;
   slotDomHandles: SlotDomHandle[];
 }
 
@@ -40,7 +54,15 @@ export const scrollState: ScrollState = {
   onJumpComplete: null,
   cardSpinX: 0,
   cardSpinY: 0,
+  targetSpinX: 0,
+  targetSpinY: 0,
   isSpinningCard: false,
+  isDraggingCard: false,
+  inspectableSlotIndex: -1,
+  settleFlipDeadline: 0,
+  lastSettlingSlotIndex: -1,
+  onInspectUiChange: null,
+  onFrameInvalidate: null,
   slotDomHandles: [],
 };
 
@@ -57,7 +79,13 @@ export function resetScrollState(slotCount: number) {
   scrollState.jumpSnapFrames = 0;
   scrollState.cardSpinX = 0;
   scrollState.cardSpinY = 0;
+  scrollState.targetSpinX = 0;
+  scrollState.targetSpinY = 0;
   scrollState.isSpinningCard = false;
+  scrollState.isDraggingCard = false;
+  scrollState.inspectableSlotIndex = -1;
+  scrollState.settleFlipDeadline = 0;
+  scrollState.lastSettlingSlotIndex = -1;
   scrollState.slotDomHandles = Array.from({ length: slotCount }, () => ({
     wrapEl: null,
     clipEl: null,
@@ -81,8 +109,46 @@ export function smoothstep(edge0: number, edge1: number, x: number): number {
   return t * t * (3 - 2 * t);
 }
 
+export function normalizeAngle(angle: number): number {
+  return Math.atan2(Math.sin(angle), Math.cos(angle));
+}
+
 export function shortestAngleDelta(angle: number): number {
-  return ((angle + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
+  return normalizeAngle(angle);
+}
+
+export function isCardShowingFront(): boolean {
+  const normY = normalizeAngle(scrollState.cardSpinY);
+  return Math.abs(normY) < 0.015 && Math.abs(scrollState.cardSpinX) < 0.015;
+}
+
+export function hasPendingCardSpin(): boolean {
+  const normY = normalizeAngle(scrollState.cardSpinY);
+  const normTargetY = normalizeAngle(scrollState.targetSpinY);
+  return (
+    scrollState.isDraggingCard ||
+    Math.abs(normY) >= 0.015 ||
+    Math.abs(scrollState.cardSpinX) >= 0.015 ||
+    Math.abs(normTargetY) >= 0.015 ||
+    Math.abs(scrollState.targetSpinX) >= 0.015
+  );
+}
+
+export function toggleCardFlip() {
+  if (scrollState.inspectableSlotIndex < 0 || scrollState.selectedJumpIndex !== null) {
+    return;
+  }
+  const normY = normalizeAngle(scrollState.cardSpinY);
+  if (Math.abs(normY) < Math.PI / 2) {
+    // Shortest smooth flip to exact 180° back
+    scrollState.targetSpinY = scrollState.cardSpinY + (Math.PI - normY);
+  } else {
+    // Shortest smooth flip to exact 0° front
+    scrollState.targetSpinY = scrollState.cardSpinY - normY;
+  }
+  scrollState.targetSpinX = 0;
+  scrollState.settleFlipDeadline = 0;
+  scrollState.onFrameInvalidate?.();
 }
 
 export function getSlotUnifiedU(index: number): number {
@@ -126,7 +192,19 @@ export function resolveActiveUnifiedSlot(): { index: number; u: number } {
       bestU = u;
     }
   }
-  return { index: bestIdx, u: bestU > 0 ? bestU : 0 };
+  if (bestIdx >= 0) {
+    return { index: bestIdx, u: bestU };
+  }
+
+  // Keep settling the last flipped/spun cartridge briefly as the user scrolls past u >= 0.9
+  if (
+    scrollState.lastSettlingSlotIndex >= 0 &&
+    !isCardShowingFront()
+  ) {
+    return { index: scrollState.lastSettlingSlotIndex, u: 0.95 };
+  }
+
+  return { index: -1, u: 0 };
 }
 
 export function applySlotDomHidden(handle: SlotDomHandle | undefined) {

@@ -5,6 +5,7 @@ import Lenis from 'lenis';
 import { Navbar } from './components/Navbar';
 import { HeroOverlay } from './components/HeroOverlay';
 import { ProjectSection } from './components/ProjectSection';
+import { CartridgeInspectBar } from './components/CartridgeInspectBar';
 import { Footer } from './components/Footer';
 import { SimulatorHost } from './simulators';
 import { StageCanvas } from './three/StageCanvas';
@@ -13,9 +14,12 @@ import {
   JUMP_DURATION_MS,
   applySlotDomHidden,
   applySlotDomSettled,
+  hasPendingCardSpin,
+  isCardShowingFront,
   resetScrollState,
   scrollState,
   triggerScrollJumpSnap,
+  type InspectUiState,
 } from './three/scrollStore';
 import { PortfolioProvider, usePortfolio } from './context/PortfolioContext';
 import { MORE_CARTRIDGE_META, getFeaturedProjects } from './data/projects';
@@ -33,6 +37,11 @@ function PortfolioShell() {
   } = usePortfolio();
 
   const [, setHydrated] = useState(0);
+  const [inspectUi, setInspectUi] = useState<InspectUiState>({
+    visible: false,
+    isFlippedBack: false,
+    slotLabel: '',
+  });
   const lenisRef = useRef<Lenis | null>(null);
   const stageVisibleRef = useRef(true);
   const activeIdRef = useRef('hero');
@@ -94,6 +103,9 @@ function PortfolioShell() {
     resetScrollState(deckSlots.length);
     syncStageVisibility.current(true);
     setHydrated((v) => v + 1);
+    scrollState.onInspectUiChange = (nextState) => {
+      setInspectUi(nextState);
+    };
 
     deckSlots.forEach((slot, i) => {
       scrollState.slotDomHandles[i] = {
@@ -146,9 +158,9 @@ function PortfolioShell() {
           anyAnimating = true;
         }
 
-        if (u < 0.5) {
+        if (u < 0.78) {
           applySlotDomHidden(handle);
-        } else if (u >= 0.9) {
+        } else if (u >= 0.9 && isCardShowingFront()) {
           applySlotDomSettled(handle);
         }
 
@@ -193,7 +205,9 @@ function PortfolioShell() {
 
       syncActiveSectionId.current(chosenActive);
 
-      const stageNeeded = !contactFills && (heroVisible || anyAnimating || anyGapVisible);
+      const stageNeeded =
+        !contactFills &&
+        (heroVisible || anyAnimating || anyGapVisible || hasPendingCardSpin());
       syncStageVisibility.current(stageNeeded);
     };
 
@@ -287,6 +301,12 @@ function PortfolioShell() {
         scrollState.jumpDuration = JUMP_DURATION_MS;
         scrollState.cardSpinX = 0;
         scrollState.cardSpinY = 0;
+        scrollState.targetSpinX = 0;
+        scrollState.targetSpinY = 0;
+        scrollState.isDraggingCard = false;
+        scrollState.isSpinningCard = false;
+        scrollState.settleFlipDeadline = 0;
+        scrollState.lastSettlingSlotIndex = -1;
         triggerScrollJumpSnap(3);
 
         syncDockedState.current(true);
@@ -385,7 +405,10 @@ function PortfolioShell() {
     const handleResize = () => {
       window.clearTimeout(resizeTimer);
       resizeTimer = window.setTimeout(() => {
-        refreshScreenTexturesIfNeeded(document.documentElement.clientWidth || window.innerWidth);
+        refreshScreenTexturesIfNeeded(
+          document.documentElement.clientWidth || window.innerWidth,
+          window.innerHeight,
+        );
         ScrollTrigger.refresh();
         if (scrollState.selectedJumpIndex === null) {
           syncAllFromTriggers();
@@ -399,6 +422,7 @@ function PortfolioShell() {
 
     return () => {
       scrollState.onJumpComplete = null;
+      scrollState.onInspectUiChange = null;
       window.clearTimeout(resizeTimer);
       window.removeEventListener('resize', handleResize);
       window.removeEventListener('wheel', cancelJump);
@@ -478,6 +502,7 @@ function PortfolioShell() {
       </main>
 
       <Footer />
+      <CartridgeInspectBar state={inspectUi} />
     </div>
   );
 }

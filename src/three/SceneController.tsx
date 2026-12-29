@@ -16,10 +16,11 @@ import {
   applySlotDomSettled,
   clamp01,
   getSlotUnifiedU,
+  normalizeAngle,
   resolveActiveUnifiedSlot,
   scrollState,
-  shortestAngleDelta,
   smoothstep,
+  toggleCardFlip,
 } from './scrollStore';
 
 export const ORBIT_TARGET: [number, number, number] = [0, 0.25, 0];
@@ -83,6 +84,12 @@ function getNavbarHeight(): number {
   if (typeof document === 'undefined') return 68;
   const el = document.querySelector('header, nav');
   return el ? el.getBoundingClientRect().height : 64;
+}
+
+function getSlotLabelForIndex(slotIndex: number, slotCount: number): string {
+  if (slotIndex < 0) return '';
+  if (slotIndex === slotCount - 1) return 'MORE';
+  return `SLOT ${String(slotIndex + 1).padStart(2, '0')}`;
 }
 
 function applyProjectedOverlay(
@@ -163,13 +170,14 @@ export function SceneController({
   bridgeRef,
   controlsRef,
 }: SceneControllerProps) {
-  const { camera, gl, size } = useThree();
+  const { camera, gl, size, invalidate } = useThree();
   const initializedRef = useRef(false);
   const lastOffsetWeightRef = useRef(-1);
   const lastSizeRef = useRef({ width: 0, height: 0 });
   const wasControlsDisabledRef = useRef(false);
   const isCardSpinRangeRef = useRef(false);
   const dragPosRef = useRef<{ x: number; y: number } | null>(null);
+  const lastUiRef = useRef({ visible: false, isFlippedBack: false, slotLabel: '' });
 
   const scratch = useRef({
     camForward: new THREE.Vector3(),
@@ -180,6 +188,7 @@ export function SceneController({
     deckSlotWorldQuat: new THREE.Quaternion(),
     inspectCenterWorld: new THREE.Vector3(),
     expandCenterWorld: new THREE.Vector3(),
+    baseCenterWorld: new THREE.Vector3(),
     targetCenterWorld: new THREE.Vector3(),
     pivotLocal: new THREE.Vector3(),
     pivotOffsetWorld: new THREE.Vector3(),
@@ -196,6 +205,16 @@ export function SceneController({
     cartridgeWorldQuat: new THREE.Quaternion(),
     cornerVec: new THREE.Vector3(),
   });
+
+  // Register frame invalidator so texture loads & Flip button wake the canvas immediately
+  useEffect(() => {
+    scrollState.onFrameInvalidate = invalidate;
+    return () => {
+      if (scrollState.onFrameInvalidate === invalidate) {
+        scrollState.onFrameInvalidate = null;
+      }
+    };
+  }, [invalidate]);
 
   // Initial camera setup & resize viewOffset
   useEffect(() => {
@@ -243,24 +262,22 @@ export function SceneController({
     };
   }, [camera, controlsRef, size]);
 
-  // Card 360° drag spin strictly when 0.38 <= u <= 0.48 (cleared immediately on wheel/exit)
+  // Unrestricted 360° drag spin + double-click flip across 0.32 <= u < 0.88
   useEffect(() => {
     const dom = gl.domElement;
 
-    const forceEndSpin = () => {
-      if (scrollState.isSpinningCard || scrollState.cardSpinX !== 0 || scrollState.cardSpinY !== 0) {
-        scrollState.isSpinningCard = false;
-        scrollState.cardSpinX = 0;
-        scrollState.cardSpinY = 0;
-      }
+    const endDrag = () => {
+      if (!scrollState.isDraggingCard && !scrollState.isSpinningCard) return;
+      scrollState.isDraggingCard = false;
+      scrollState.isSpinningCard = false;
       dragPosRef.current = null;
-      if (dom.style.cursor === 'grab' || dom.style.cursor === 'grabbing') {
-        dom.style.cursor = '';
-      }
+      dom.style.cursor = isCardSpinRangeRef.current ? 'grab' : '';
     };
 
     const handlePointerDown = (e: PointerEvent) => {
       if (!isCardSpinRangeRef.current) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      scrollState.isDraggingCard = true;
       scrollState.isSpinningCard = true;
       dragPosRef.current = { x: e.clientX, y: e.clientY };
       dom.style.cursor = 'grabbing';
@@ -269,27 +286,26 @@ export function SceneController({
       } catch {
         // ignore
       }
+      invalidate();
     };
 
     const handlePointerMove = (e: PointerEvent) => {
-      if (!scrollState.isSpinningCard || !dragPosRef.current) return;
+      if (!scrollState.isDraggingCard || !dragPosRef.current) return;
       const dx = e.clientX - dragPosRef.current.x;
       const dy = e.clientY - dragPosRef.current.y;
       dragPosRef.current = { x: e.clientX, y: e.clientY };
 
-      scrollState.cardSpinY += dx * 0.012;
-      scrollState.cardSpinX = THREE.MathUtils.clamp(
-        scrollState.cardSpinX + dy * 0.009,
-        -1.05,
-        1.05,
+      scrollState.targetSpinY += dx * 0.0085;
+      scrollState.targetSpinX = THREE.MathUtils.clamp(
+        scrollState.targetSpinX + dy * 0.006,
+        -0.55,
+        0.55,
       );
+      invalidate();
     };
 
     const handlePointerUp = (e: PointerEvent) => {
-      if (!scrollState.isSpinningCard) return;
-      scrollState.isSpinningCard = false;
-      dragPosRef.current = null;
-      dom.style.cursor = isCardSpinRangeRef.current ? 'grab' : '';
+      endDrag();
       try {
         if (dom.hasPointerCapture(e.pointerId)) {
           dom.releasePointerCapture(e.pointerId);
@@ -299,21 +315,26 @@ export function SceneController({
       }
     };
 
+    const handleDoubleClick = () => {
+      if (!isCardSpinRangeRef.current) return;
+      toggleCardFlip();
+    };
+
     dom.addEventListener('pointerdown', handlePointerDown);
-    dom.addEventListener('pointermove', handlePointerMove);
-    dom.addEventListener('pointerup', handlePointerUp);
-    dom.addEventListener('pointercancel', handlePointerUp);
-    window.addEventListener('wheel', forceEndSpin, { passive: true });
+    dom.addEventListener('dblclick', handleDoubleClick);
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerUp);
 
     return () => {
       dom.removeEventListener('pointerdown', handlePointerDown);
-      dom.removeEventListener('pointermove', handlePointerMove);
-      dom.removeEventListener('pointerup', handlePointerUp);
-      dom.removeEventListener('pointercancel', handlePointerUp);
-      window.removeEventListener('wheel', forceEndSpin);
-      forceEndSpin();
+      dom.removeEventListener('dblclick', handleDoubleClick);
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
+      endDrag();
     };
-  }, [gl]);
+  }, [gl, invalidate]);
 
   // Default priority 0 so R3F auto-rendering stays enabled
   useFrame((_, rawDelta) => {
@@ -323,6 +344,21 @@ export function SceneController({
     const dom = gl.domElement;
     const bridge = bridgeRef.current;
     const s = scratch.current;
+
+    const emitInspectUi = (visible: boolean, isFlippedBack: boolean, slotLabel: string) => {
+      const prev = lastUiRef.current;
+      if (
+        prev.visible === visible &&
+        prev.isFlippedBack === isFlippedBack &&
+        prev.slotLabel === slotLabel
+      ) {
+        return;
+      }
+      prev.visible = visible;
+      prev.isFlippedBack = isFlippedBack;
+      prev.slotLabel = slotLabel;
+      scrollState.onInspectUiChange?.({ visible, isFlippedBack, slotLabel });
+    };
 
     const isJump = scrollState.selectedJumpIndex !== null;
     const { index: activeIdx, u } = resolveActiveUnifiedSlot();
@@ -384,14 +420,20 @@ export function SceneController({
     // Always update camera world matrix before computing vectors or projecting corners
     persp.updateMatrixWorld(true);
 
-    // 3. Optional 360° card spin strictly inside 0.38 <= u <= 0.48 (and not jumping)
-    const inCardSpinRange = !isJump && activeIdx >= 0 && u >= 0.38 && u <= 0.48;
+    // 3. Expanded inspectable & flippable window: 0.32 <= u < 0.88 (while not jumping)
+    const inCardSpinRange = !isJump && activeIdx >= 0 && u >= 0.32 && u < 0.88;
+    scrollState.inspectableSlotIndex = inCardSpinRange ? activeIdx : -1;
+
+    if (inCardSpinRange) {
+      scrollState.lastSettlingSlotIndex = activeIdx;
+      scrollState.settleFlipDeadline = 0;
+    }
+
     if (isCardSpinRangeRef.current !== inCardSpinRange) {
       isCardSpinRangeRef.current = inCardSpinRange;
       if (!inCardSpinRange) {
+        scrollState.isDraggingCard = false;
         scrollState.isSpinningCard = false;
-        scrollState.cardSpinX = 0;
-        scrollState.cardSpinY = 0;
         dragPosRef.current = null;
         if (dom.style.cursor === 'grab' || dom.style.cursor === 'grabbing') {
           dom.style.cursor = '';
@@ -401,19 +443,53 @@ export function SceneController({
       }
     }
 
-    if (!inCardSpinRange) {
-      scrollState.cardSpinX = 0;
-      scrollState.cardSpinY = 0;
-    } else if (!scrollState.isSpinningCard) {
-      // Gently hold dragged angle while parked in 0.38..0.48
-      const wrappedY = shortestAngleDelta(scrollState.cardSpinY);
-      if (Math.abs(wrappedY - scrollState.cardSpinY) > 0.0001) {
-        scrollState.cardSpinY = wrappedY;
-      }
-      void dt;
+    // Smooth shortest-angle auto-return once exiting inspectable bounds
+    if (isJump || activeIdx < 0 || u >= 0.88 || u < 0.28) {
+      scrollState.isDraggingCard = false;
+      scrollState.isSpinningCard = false;
+      dragPosRef.current = null;
+      const curNormY = normalizeAngle(scrollState.cardSpinY);
+      scrollState.targetSpinY = scrollState.cardSpinY - curNormY;
+      scrollState.targetSpinX = 0;
     }
 
+    // Smooth damping every frame (faster return if scrolling rapidly into full-screen)
+    const dampLambda = u >= 0.9 ? 16 : 10;
+    scrollState.cardSpinX = THREE.MathUtils.damp(
+      scrollState.cardSpinX,
+      scrollState.targetSpinX,
+      dampLambda,
+      dt,
+    );
+    scrollState.cardSpinY = THREE.MathUtils.damp(
+      scrollState.cardSpinY,
+      scrollState.targetSpinY,
+      dampLambda,
+      dt,
+    );
+    if (Math.abs(scrollState.cardSpinX - scrollState.targetSpinX) < 0.0008) {
+      scrollState.cardSpinX = scrollState.targetSpinX;
+    }
+    if (Math.abs(scrollState.cardSpinY - scrollState.targetSpinY) < 0.0008) {
+      scrollState.cardSpinY = scrollState.targetSpinY;
+    }
+
+    const normY = normalizeAngle(scrollState.cardSpinY);
+    const isShowingFront =
+      Math.abs(normY) < 0.015 && Math.abs(scrollState.cardSpinX) < 0.015;
+    const isFlippedBack = Math.abs(normY) > Math.PI / 2;
+    const spinAmount = clamp01(
+      Math.max(Math.abs(normY), Math.abs(scrollState.cardSpinX)) / 0.45,
+    );
+
     const deckRoot = bridge.deckRoot;
+    const slotCount = bridge.cartridges.length;
+    emitInspectUi(
+      inCardSpinRange,
+      isFlippedBack,
+      getSlotLabelForIndex(activeIdx, slotCount),
+    );
+
     if (!deckRoot || !persp.isPerspectiveCamera) {
       return;
     }
@@ -423,7 +499,6 @@ export function SceneController({
     s.parentWorldQuatInv.copy(s.parentWorldQuat).invert();
 
     // Fast-scroll safety: enforce DOM state & seat all non-active cartridges immediately
-    const slotCount = bridge.cartridges.length;
     for (let i = 0; i < slotCount; i += 1) {
       if (i === activeIdx) continue;
 
@@ -458,6 +533,8 @@ export function SceneController({
     }
 
     if (activeIdx < 0) {
+      scrollState.lastSettlingSlotIndex = -1;
+      scrollState.settleFlipDeadline = 0;
       return;
     }
 
@@ -468,9 +545,36 @@ export function SceneController({
       return;
     }
 
+    // At u >= 0.9: finish returning any flipped card (max 250ms fallback so scrolling never stalls)
     if (u >= 0.9 && !isJump) {
-      applySlotDomSettled(domHandle);
-      return;
+      if (!isShowingFront) {
+        const now = performance.now();
+        if (scrollState.settleFlipDeadline === 0) {
+          scrollState.settleFlipDeadline = now + 250;
+        }
+        if (now >= scrollState.settleFlipDeadline) {
+          scrollState.cardSpinX = 0;
+          scrollState.cardSpinY = 0;
+          scrollState.targetSpinX = 0;
+          scrollState.targetSpinY = 0;
+          scrollState.settleFlipDeadline = 0;
+          scrollState.lastSettlingSlotIndex = -1;
+          bridge.ownedIndex = -1;
+          applySlotDomSettled(domHandle);
+          return;
+        }
+        // Keep returning smoothly while hiding DOM overlay until front-facing
+        applySlotDomHidden(domHandle);
+      } else {
+        scrollState.cardSpinX = 0;
+        scrollState.cardSpinY = 0;
+        scrollState.targetSpinX = 0;
+        scrollState.targetSpinY = 0;
+        scrollState.settleFlipDeadline = 0;
+        scrollState.lastSettlingSlotIndex = -1;
+        applySlotDomSettled(domHandle);
+        return;
+      }
     }
 
     // Complete ScrollTrigger-isolated 1200ms jump cleanly at t >= 0.92
@@ -480,6 +584,8 @@ export function SceneController({
       scrollState.selectedJumpIndex = null;
       scrollState.activeSlotIndex = -1;
       scrollState.activeU = 1;
+      scrollState.lastSettlingSlotIndex = -1;
+      scrollState.settleFlipDeadline = 0;
       if (scrollState.onJumpComplete) {
         scrollState.onJumpComplete();
       }
@@ -543,9 +649,7 @@ export function SceneController({
     let domOpacity = 0;
 
     if (isJump) {
-      // ScrollTrigger-isolated 1200ms jump: ignore approachProgresses & slotProgresses completely!
       if (u <= 0.16) {
-        // 0.00 -> 0.16: Slot Origin Cue (+0.28 nudge so user spots exact slot)
         const cueT = u / 0.16;
         s.targetCenterWorld.copy(s.deckWorldPos);
         s.targetCenterWorld.y += Math.sin(cueT * Math.PI) * 0.28;
@@ -555,7 +659,6 @@ export function SceneController({
         pivotZ = 0;
         allowOverlay = false;
       } else if (u <= 0.5) {
-        // 0.16 -> 0.50: Lift (+Y clearance arc) to centered Phase 6F inspect pose, flat by t = 0.44
         const lt = smoothstep(0.16, 0.5, u);
         s.targetCenterWorld.lerpVectors(s.deckWorldPos, s.inspectCenterWorld, lt);
         s.targetCenterWorld.y += Math.sin(lt * Math.PI) * 0.95;
@@ -569,18 +672,16 @@ export function SceneController({
         pivotZ = 0;
         allowOverlay = false;
       } else {
-        // 0.50 -> 0.92: Expand with pixel-locked DOM projection (fade 0.52 -> 0.58)
         const ex = clamp01((u - 0.5) / 0.42);
         s.targetCenterWorld.lerpVectors(s.inspectCenterWorld, s.expandCenterWorld, ex);
         scaleVal = THREE.MathUtils.lerp(inspectScale, expandScale, ex);
         pivotY = THREE.MathUtils.lerp(CARTRIDGE_CENTER_Y, FRONT_SCREEN_CENTER_Y, ex);
         pivotZ = FRONT_SCREEN_Z * ex;
         s.targetWorldQuat.copy(persp.quaternion);
-        allowOverlay = u >= 0.52 && u < 0.92;
-        domOpacity = clamp01((u - 0.52) / 0.06);
+        allowOverlay = u >= 0.78 && u < 0.92;
+        domOpacity = clamp01((u - 0.78) / 0.12);
       }
     } else {
-      // Standard continuous scroll curve (unchanged from Phase 6E/6F)
       if (u < 0.4) {
         const rotT = smoothstep(0.04, 0.4, u);
         s.targetWorldQuatNoSpin.slerpQuaternions(s.deckSlotWorldQuat, persp.quaternion, rotT);
@@ -588,7 +689,7 @@ export function SceneController({
         s.targetWorldQuatNoSpin.copy(persp.quaternion);
       }
 
-      if (inCardSpinRange) {
+      if (spinAmount > 0 || scrollState.isDraggingCard || !isShowingFront) {
         s.spinEuler.set(scrollState.cardSpinX, scrollState.cardSpinY, 0, 'YXZ');
         s.spinQuat.setFromEuler(s.spinEuler);
         s.targetWorldQuat.copy(s.targetWorldQuatNoSpin).multiply(s.spinQuat);
@@ -603,16 +704,34 @@ export function SceneController({
         scaleVal = THREE.MathUtils.lerp(1, inspectScale, a);
         pivotY = THREE.MathUtils.lerp(0, CARTRIDGE_CENTER_Y, a);
         pivotZ = 0;
-      } else {
+      } else if (u < 0.9) {
         const b = clamp01((u - 0.48) / 0.42);
         s.targetCenterWorld.lerpVectors(s.inspectCenterWorld, s.expandCenterWorld, b);
         scaleVal = THREE.MathUtils.lerp(inspectScale, expandScale, b);
         pivotY = THREE.MathUtils.lerp(CARTRIDGE_CENTER_Y, FRONT_SCREEN_CENTER_Y, b);
         pivotZ = FRONT_SCREEN_Z * b;
+      } else {
+        s.targetCenterWorld.copy(s.expandCenterWorld);
+        scaleVal = expandScale;
+        pivotY = FRONT_SCREEN_CENTER_Y;
+        pivotZ = FRONT_SCREEN_Z;
       }
+
+      // Auto-frame while spun/flipped so the entire back spec sticker stays readable without clipping
+      if (spinAmount > 0) {
+        const baseScale = scaleVal;
+        const basePivotY = pivotY;
+        const basePivotZ = pivotZ;
+        s.baseCenterWorld.copy(s.targetCenterWorld);
+        scaleVal = THREE.MathUtils.lerp(baseScale, Math.min(baseScale, inspectScale), spinAmount);
+        s.targetCenterWorld.lerpVectors(s.baseCenterWorld, s.inspectCenterWorld, spinAmount);
+        pivotY = THREE.MathUtils.lerp(basePivotY, CARTRIDGE_CENTER_Y, spinAmount);
+        pivotZ = THREE.MathUtils.lerp(basePivotZ, 0, spinAmount);
+      }
+
       const slotP = scrollState.slotProgresses[activeIdx] ?? 0;
-      allowOverlay = slotP > 0 && u >= 0.5 && u < 0.9;
-      domOpacity = clamp01((u - 0.5) / 0.06);
+      allowOverlay = slotP > 0 && u >= 0.78 && u < 0.9;
+      domOpacity = clamp01((u - 0.78) / 0.1);
     }
 
     // Pivot-accurate world position
@@ -635,7 +754,7 @@ export function SceneController({
     activeGroup.scale.setScalar(scaleVal);
     activeGroup.updateMatrixWorld(true);
 
-    // 4. Hard Dead-Flat & Pinned Guard before showing 2D DOM overlay!
+    // 4. Hard Dead-Flat, Pinned & Front-Facing Guard before showing 2D DOM overlay!
     activeGroup.getWorldQuaternion(s.cartridgeWorldQuat);
     s.frontNormalWorld
       .copy(LOCAL_FRONT_NORMAL)
@@ -643,11 +762,7 @@ export function SceneController({
       .normalize();
     const isDeadFlat = s.frontNormalWorld.dot(s.camBack) > 0.999;
 
-    const canShowOverlay =
-      allowOverlay &&
-      isDeadFlat &&
-      Math.abs(scrollState.cardSpinX) < 0.01 &&
-      Math.abs(scrollState.cardSpinY) < 0.01;
+    const canShowOverlay = allowOverlay && isDeadFlat && isShowingFront;
 
     if (!canShowOverlay) {
       applySlotDomHidden(domHandle);
