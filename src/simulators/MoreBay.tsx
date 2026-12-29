@@ -769,14 +769,14 @@ export default function MoreBay({ isActive }: SimulatorProps) {
                       <h3 className="font-display text-3xl font-bold leading-[1.02] tracking-[-0.03em] text-[#11111F] sm:text-4xl lg:text-[2.6rem] xl:text-[3rem]">
                         {primaryCard.title}
                       </h3>
-                      <p className="mt-3 text-base font-medium leading-snug text-[#11111F] sm:text-lg">
+                      <p className="mt-8 text-base font-medium leading-snug text-[#11111F] sm:text-lg lg:mt-10 xl:mt-12">
                         {typingProject?.shortPitch ?? primaryCard.description}
                       </p>
                       <p className="mt-3 text-sm leading-relaxed text-[#11111F]/85 lg:text-[15px]">
                         {primaryCard.description}
                       </p>
 
-                      <div className="mt-4 flex flex-wrap gap-1.5">
+                      <div className="mt-5 flex flex-wrap gap-1.5">
                         {primaryCard.stack.map((tech) => (
                           <span
                             key={tech}
@@ -787,7 +787,7 @@ export default function MoreBay({ isActive }: SimulatorProps) {
                         ))}
                       </div>
 
-                      <div className="mt-5 flex flex-wrap items-center gap-4">
+                      <div className="mt-4 flex flex-wrap items-center gap-4">
                         <a
                           href={primaryCard.primaryHref}
                           target="_blank"
@@ -917,25 +917,26 @@ export default function MoreBay({ isActive }: SimulatorProps) {
                         <h3 className="mt-3 font-display text-xl font-bold leading-tight text-[#11111F]">
                           {card.title}
                         </h3>
-                        <p className="mt-1.5 flex-1 text-xs leading-relaxed text-[#11111F]/80 sm:text-[13px]">
+                        <p className="mt-1.5 text-xs leading-relaxed text-[#11111F]/80 sm:text-[13px]">
                           {card.description}
                         </p>
 
-                        <div className="mt-4 flex flex-wrap items-center gap-3 font-mono text-[11px] font-bold">
+                        <div className="mt-auto flex flex-wrap items-center gap-2.5 pt-4">
                           <a
                             href={card.primaryHref}
                             target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 underline decoration-2 underline-offset-3 hover:opacity-75"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-[9px] border-2 border-[#11111F] bg-[#FFFFFF] px-3 py-2 font-mono text-[11px] font-bold uppercase tracking-wide text-[#11111F] brutal-shadow-sm transition-transform duration-150 hover:-translate-y-0.5"
                           >
+                            <ExternalLink className="h-3.5 w-3.5 shrink-0" />
                             {getPrimaryCtaLabel(card.primaryType)}
                           </a>
                           {showDistinctCode && (
                             <a
                               href={card.repoUrl}
                               target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center gap-1 underline decoration-2 underline-offset-3 hover:opacity-75"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 font-mono text-[11px] font-bold underline decoration-2 underline-offset-4 transition-opacity hover:opacity-75"
                             >
                               Code
                             </a>

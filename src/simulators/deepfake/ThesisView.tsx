@@ -1,100 +1,110 @@
-import { ExternalLink, FileText, ShieldCheck } from 'lucide-react';
+import { ExternalLink, ShieldCheck } from 'lucide-react';
 import { FUTURE_SCOPE, TRAINING_ENV } from './data';
+
+const CASE_STUDIES = [
+  {
+    title: 'Social Media',
+    desc: 'Handles H.264/VP9 re-compression and subtle lip-sync micro-flickering in short viral clips.',
+  },
+  {
+    title: 'E-Commerce & e-KYC',
+    desc: 'Low FPR (1.04%) avoids locking out legitimate users during live video identity checks.',
+  },
+  {
+    title: 'E-Learning',
+    desc: 'Flags cloned-voice instructor impersonation dubbed over genuine recorded lectures.',
+  },
+];
 
 export function ThesisView() {
   return (
     <div
-      className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto bg-white p-3.5 sm:p-4 lg:p-5"
+      className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto bg-white p-3 sm:gap-3 sm:p-3.5 lg:overflow-hidden"
       data-lenis-prevent
     >
-      {/* Publication Card with crisp #FF3358 left accent border */}
-      <div className="rounded-xl border border-rose-200 border-l-4 border-l-[#FF3358] bg-[#FFF1F2]/60 p-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-white px-2.5 py-0.5 font-mono text-[9.5px] font-bold uppercase tracking-wider text-[#9F1239]">
-              <FileText className="h-3 w-3" />
-              PUBLICATION
-            </span>
-            <p className="mt-2.5 text-sm font-medium leading-relaxed text-[#0F172A] sm:text-[14.5px]">
-              Abhishek Kumar, Gaurav Kumar, &ldquo;Community-Based Recommendations for Mitigating
-              Cross Modal Deepfakes: Case Studies in Social Media, E-Commerce, and Learning
-              Platforms.&rdquo; <strong>Bentham Science, 2026.</strong>
-            </p>
-            <p className="mt-1.5 font-mono text-[10px] text-slate-600">
-              Integrated Dual Degree (B.Tech–M.Tech) Dissertation · Gautam Buddha University · May
-              2026
-            </p>
-          </div>
-          <a
-            href="https://github.com/owem11/Multimodal-Deepfake-Detection"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border-2 border-[#11111F] bg-white px-3.5 py-2 font-mono text-[10.5px] font-bold text-[#11111F] transition-colors hover:bg-[#11111F] hover:text-white"
-          >
-            <ExternalLink className="h-3.5 w-3.5" />
-            GitHub Repo
-          </a>
+      {/* Top Band: Compact single-row dissertation banner */}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
+        <div className="min-w-0">
+          <h3 className="font-display text-sm font-bold text-[#0F172A] sm:text-[15px]">
+            B.Tech–M.Tech Dissertation
+          </h3>
+          <p className="font-mono text-[10.5px] text-slate-600">
+            Integrated Dual Degree · Gautam Buddha University · May 2026
+          </p>
         </div>
+        <a
+          href="https://github.com/owem11/Multimodal-Deepfake-Detection"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border-2 border-[#11111F] bg-white px-3 py-1.5 font-mono text-[10.5px] font-bold text-[#11111F] transition-colors hover:bg-[#11111F] hover:text-white"
+        >
+          <ExternalLink className="h-3.5 w-3.5" />
+          View on GitHub
+        </a>
       </div>
 
-      {/* 3 Community Case Studies */}
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-        {[
-          {
-            title: 'Social Media',
-            desc: 'Targets heavy H.264/VP9 re-compression and subtle lip-sync micro-flickering in short viral clips.',
-          },
-          {
-            title: 'E-Commerce & e-KYC',
-            desc: 'Near-zero FPR (1.04%) prevents legitimate users from getting locked out during video verification.',
-          },
-          {
-            title: 'E-Learning',
-            desc: 'Detects cloned-voice instructor impersonation dubbed over genuine lecture recordings.',
-          },
-        ].map((cs) => (
-          <div key={cs.title} className="rounded-xl border border-slate-200 bg-white p-3.5">
-            <p className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase text-[#2563EB]">
-              <ShieldCheck className="h-3.5 w-3.5" />
+      {/* Middle Band: 3 Community Case Study cards */}
+      <div className="grid shrink-0 grid-cols-1 gap-2.5 md:grid-cols-3">
+        {CASE_STUDIES.map((cs) => (
+          <div
+            key={cs.title}
+            className="rounded-xl border border-slate-200 bg-white p-2.5 sm:p-3"
+          >
+            <p className="inline-flex items-center gap-1.5 font-mono text-[10.5px] font-bold uppercase text-[#2563EB]">
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
               {cs.title}
             </p>
-            <p className="mt-1.5 text-xs leading-relaxed text-slate-600">{cs.desc}</p>
+            <p className="mt-1 line-clamp-2 text-[11px] leading-snug text-slate-600">
+              {cs.desc}
+            </p>
           </div>
         ))}
       </div>
 
-      {/* Training Environment (Table 4.2) */}
-      <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
-        <p className="mb-2.5 font-mono text-[10.5px] font-bold text-[#0F172A]">
-          Training Environment (Table 4.2)
-        </p>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          {TRAINING_ENV.map(([k, v]) => (
-            <div
-              key={k}
-              className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-[9.5px]"
-            >
-              <span className="text-slate-500">{k}</span>
-              <span className="truncate font-semibold text-[#0F172A]">{v}</span>
-            </div>
-          ))}
+      {/* Bottom Band: Training Environment + Future Scope */}
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-2.5 sm:gap-3 lg:grid-cols-2">
+        {/* Left: Training Environment (Table 4.2) */}
+        <div className="flex min-h-0 flex-col rounded-xl border border-slate-200 bg-slate-50 p-3">
+          <p className="mb-2 shrink-0 font-mono text-[10.5px] font-bold text-[#0F172A]">
+            Training Environment (Table 4.2)
+          </p>
+          <div className="grid min-h-0 flex-1 grid-cols-2 content-start gap-x-3 gap-y-1.5 text-[11px]">
+            {TRAINING_ENV.map(([k, v]) => (
+              <div
+                key={k}
+                className="flex flex-col justify-center rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono"
+              >
+                <span className="text-[9px] font-medium uppercase tracking-wide text-slate-500">
+                  {k}
+                </span>
+                <span className="mt-0.5 text-[10.5px] font-semibold leading-tight text-[#0F172A]">
+                  {v}
+                </span>
+              </div>
+            ))}
+          </div>
         </div>
-      </div>
 
-      {/* Future Scope (Ch. 5.2) */}
-      <div className="rounded-xl border border-slate-200 bg-white p-3.5">
-        <p className="mb-2.5 font-mono text-[10.5px] font-bold text-[#0F172A]">
-          Future Scope (Ch. 5.2)
-        </p>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          {FUTURE_SCOPE.map((item) => (
-            <div
-              key={item}
-              className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-[10px] font-semibold text-slate-800"
-            >
-              {item}
-            </div>
-          ))}
+        {/* Right: Future Scope (Ch. 5.2) */}
+        <div className="flex min-h-0 flex-col rounded-xl border border-slate-200 bg-white p-3">
+          <p className="mb-2 shrink-0 font-mono text-[10.5px] font-bold text-[#0F172A]">
+            Future Scope (Ch. 5.2)
+          </p>
+          <div className="grid min-h-0 flex-1 grid-cols-2 gap-2">
+            {FUTURE_SCOPE.map((item, idx) => (
+              <div
+                key={item}
+                className="flex flex-col justify-between rounded-lg border border-slate-200 bg-slate-50 p-2"
+              >
+                <span className="font-mono text-[9.5px] font-bold text-[#FF3358]">
+                  0{idx + 1}
+                </span>
+                <span className="mt-1 font-mono text-[11px] font-semibold leading-snug text-slate-800">
+                  {item}
+                </span>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     </div>

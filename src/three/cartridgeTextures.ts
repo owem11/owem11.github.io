@@ -51,6 +51,32 @@ const SHELL_H = 930; // exact 2.40 / 1.55 ratio
 const SCREEN_W = 1440;
 const SCREEN_H = 768; // exact 1.875:1 widescreen ratio
 
+const previewModules = import.meta.glob<string>(
+  '../assets/previews/*.{webp,png,jpg,jpeg}',
+  { eager: true, query: '?url', import: 'default' },
+);
+
+const LOCAL_PREVIEW_URLS: Record<string, string> = {};
+for (const [path, url] of Object.entries(previewModules)) {
+  const filename = path.split('/').pop() ?? '';
+  const baseName = filename.replace(/\.[^.]+$/, '').toLowerCase();
+  if (baseName && url) {
+    LOCAL_PREVIEW_URLS[baseName] = url;
+  }
+}
+
+function resolvePreviewImageUrl(meta: {
+  id: string;
+  simKey?: string;
+  previewImageUrl?: string;
+}): string | undefined {
+  if (meta.previewImageUrl) return meta.previewImageUrl;
+  return (
+    LOCAL_PREVIEW_URLS[meta.id.toLowerCase()] ??
+    (meta.simKey ? LOCAL_PREVIEW_URLS[meta.simKey.toLowerCase()] : undefined)
+  );
+}
+
 const textureCache = new Map<string, CartridgeTextureBundle>();
 const bundleMetaMap = new Map<string, { meta: CartridgeMeta; slotLabel: string; slotNumber: number }>();
 const previewImageCache = new Map<string, HTMLImageElement>();
@@ -78,7 +104,7 @@ export function toCartridgeMeta(
       year: item.year,
       primaryType: item.primaryType,
       simKey: item.simKey,
-      previewImageUrl: item.previewImageUrl,
+      previewImageUrl: resolvePreviewImageUrl(item),
       coldStartNote: item.coldStartNote,
     };
   }
@@ -96,6 +122,7 @@ export function toCartridgeMeta(
     version: 'BAY',
     year: '2026',
     simKey: 'more',
+    previewImageUrl: resolvePreviewImageUrl({ id: item.id, simKey: 'more' }),
     isMoreBay: true,
     overflowCount: overflow.length,
     repoCount: extraRepos.length,
@@ -1551,10 +1578,9 @@ function drawFrontScreenTexture(
   ctx.fillStyle = meta.color;
   ctx.fillRect(0, 0, W, H);
 
-  // Optional real screenshot override covering the 1440x768 canvas cleanly
-  const loadedImg = meta.previewImageUrl
-    ? previewImageCache.get(meta.previewImageUrl)
-    : undefined;
+  // Optional real screenshot override (contain-fit on exact meta.color so nothing gets cropped)
+  const previewUrl = resolvePreviewImageUrl(meta);
+  const loadedImg = previewUrl ? previewImageCache.get(previewUrl) : undefined;
   if (loadedImg && loadedImg.complete && loadedImg.naturalWidth > 0) {
     const imgAspect = loadedImg.naturalWidth / loadedImg.naturalHeight;
     const boxAspect = W / H;
@@ -1563,12 +1589,19 @@ function drawFrontScreenTexture(
     let drawX = 0;
     let drawY = 0;
     if (imgAspect > boxAspect) {
+      drawW = W;
+      drawH = W / imgAspect;
+      drawX = 0;
+      // Anchor the More tray flush at bottom edge since its lower cards continue below the fold
+      drawY = meta.isMoreBay ? H - drawH : (H - drawH) / 2;
+    } else {
+      drawH = H;
       drawW = H * imgAspect;
       drawX = (W - drawW) / 2;
-    } else {
-      drawH = W / imgAspect;
-      drawY = (H - drawH) / 2;
+      drawY = 0;
     }
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(loadedImg, drawX, drawY, drawW, drawH);
     return;
   }
@@ -1791,25 +1824,18 @@ function drawFrontScreenTexture(
   const chipBg = lightText ? 'rgba(255,255,255,0.16)' : 'rgba(17,17,31,0.09)';
   const chipBorder = lightText ? 'rgba(255,255,255,0.38)' : 'rgba(17,17,31,0.28)';
 
-  // ===== LEFT COLUMN: vertically centered stack (enlarged bold heading matching ProjectSection.tsx) =====
+  // ===== LEFT COLUMN: top-aligned stack with uniform gap below actual wrapped title lines =====
   ctx.font = `700 54px ${DISPLAY_FONT}`;
   const titleLines = wrapTextLines(ctx, meta.title, leftW, 3);
   ctx.font = `500 17px ${BODY_FONT}`;
   const pitchLines = wrapTextLines(ctx, meta.shortPitch, leftW, 2);
 
-  // Measure stack height to vertically center smoothly inside [contentTop, contentBottom]
   const rowBadgeH = 30;
-  const titleH = titleLines.length * 53;
-  const pitchH = pitchLines.length * 23;
   const descBarsH = meta.isMoreBay ? 0 : 42;
   const chipsH = meta.isMoreBay ? 0 : 54;
   const ctaH = meta.isMoreBay ? 0 : 50;
-  const noteH = meta.coldStartNote ? 52 : 0;
 
-  const totalLeftH =
-    rowBadgeH + 16 + titleH + 14 + pitchH + (descBarsH ? 14 + descBarsH : 0) + (chipsH ? 16 + chipsH : 0) + (ctaH ? 18 + ctaH : 0) + (noteH ? 18 + noteH : 0);
-
-  let y = Math.max(contentTop + 8, contentTop + (contentH - totalLeftH) / 2);
+  let y = contentTop + 8;
 
   // 1. Badge row
   ctx.fillStyle = '#FFFFFF';
@@ -1837,7 +1863,7 @@ function drawFrontScreenTexture(
   ctx.fillStyle = mutedFg;
   ctx.font = `600 12px ${MONO_FONT}`;
   ctx.fillText(`${meta.version} · ${meta.year}`, padX + 196, y + 14);
-  y += rowBadgeH + 16;
+  y += rowBadgeH + 14;
 
   // 2. Bold Space Grotesk title (enlarged to match ProjectSection h2)
   ctx.fillStyle = fg;
@@ -1847,7 +1873,8 @@ function drawFrontScreenTexture(
     ctx.fillText(line, padX, y);
     y += 53;
   });
-  y += 12;
+  // Uniform vertical gap below actual title bottom (mirrors mt-8 lg:mt-10 xl:mt-12)
+  y += 38;
 
   // 3. 2-line pitch + 3 muted description bars
   ctx.fillStyle = fg;
@@ -1866,7 +1893,7 @@ function drawFrontScreenTexture(
     y += descBarsH;
 
     // 4. Compact stack chips row
-    y += 16;
+    y += 20;
     let cx = padX;
     let cy = y;
     ctx.font = `700 12px ${MONO_FONT}`;
@@ -1891,7 +1918,7 @@ function drawFrontScreenTexture(
     y += chipsH;
 
     // 5. Crisp primary CTA pill
-    y += 18;
+    y += 16;
     const ctaLabel = meta.primaryType === 'app' ? 'GET THE APP' : 'OPEN THE FULL WEBSITE';
     const ctaW = Math.min(leftW, meta.primaryType === 'app' ? 160 : 228);
     ctx.fillStyle = '#FFFFFF';
@@ -1910,7 +1937,7 @@ function drawFrontScreenTexture(
 
     // 6. Subtle coldStartNote box
     if (meta.coldStartNote) {
-      y += 18;
+      y += 16;
       ctx.fillStyle = chipBg;
       roundRect(ctx, padX, y, leftW, 46, 8);
       ctx.fill();
@@ -2135,17 +2162,20 @@ function createCanvasTexture(canvas: HTMLCanvasElement): THREE.CanvasTexture {
   return texture;
 }
 
-function loadOptionalPreviewImage(url: string, key: string) {
+function loadOptionalPreviewImage(url: string) {
   if (typeof Image === 'undefined' || previewImageCache.has(url)) return;
   const img = new Image();
-  img.crossOrigin = 'anonymous';
+  if (/^https?:\/\//i.test(url)) {
+    img.crossOrigin = 'anonymous';
+  }
   img.onload = () => {
-    const bundle = textureCache.get(key);
-    const metaEntry = bundleMetaMap.get(key);
-    if (bundle && metaEntry) {
+    textureCache.forEach((bundle, bundleKey) => {
+      const metaEntry = bundleMetaMap.get(bundleKey);
+      if (!metaEntry) return;
+      if (resolvePreviewImageUrl(metaEntry.meta) !== url) return;
       drawFrontScreenTexture(bundle.frontCanvas, metaEntry.meta, metaEntry.slotLabel);
       bundle.front.needsUpdate = true;
-    }
+    });
   };
   img.src = url;
   previewImageCache.set(url, img);
@@ -2224,8 +2254,9 @@ export function getCartridgeTextures(
   bundleMetaMap.set(key, { meta, slotLabel, slotNumber });
   textureCache.set(key, bundle);
 
-  if (meta.previewImageUrl) {
-    loadOptionalPreviewImage(meta.previewImageUrl, key);
+  const resolvedPreviewUrl = resolvePreviewImageUrl(meta);
+  if (resolvedPreviewUrl) {
+    loadOptionalPreviewImage(resolvedPreviewUrl);
   }
 
   ensureFontsReadyListener();

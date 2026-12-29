@@ -82,24 +82,22 @@ export function ProjectSection({
             )}
           </div>
 
-          <h2 className="mt-3 font-display text-4xl font-bold leading-[0.98] tracking-[-0.03em] sm:text-5xl lg:min-h-[10.2rem] lg:text-[3.35rem] xl:min-h-[11.7rem] xl:text-[3.85rem] 2xl:min-h-[13.2rem] 2xl:text-[4.35rem]">
+          <h2 className="mt-3 font-display text-4xl font-bold leading-[0.98] tracking-[-0.03em] sm:text-5xl lg:text-[3.35rem] xl:text-[3.85rem] 2xl:text-[4.35rem]">
             {project.title}
           </h2>
 
-          <p className="mt-2 text-base font-medium leading-snug lg:min-h-[2.8rem] lg:text-[17px]">
+          <p className="mt-8 text-base font-medium leading-snug lg:mt-10 lg:text-[17px] xl:mt-12">
             {project.shortPitch}
           </p>
 
-          {isFullProject ? (
-            <p className={`mt-2 text-sm leading-relaxed lg:min-h-[3.8rem] lg:text-[15px] ${mutedClass}`}>
+          {isFullProject && (
+            <p className={`mt-3 text-sm leading-relaxed lg:text-[15px] ${mutedClass}`}>
               {project.description}
             </p>
-          ) : (
-            <div className="mt-2 hidden lg:block lg:min-h-[3.8rem]" aria-hidden="true" />
           )}
 
           {isFullProject && (
-            <div className="mt-3.5 flex flex-wrap gap-2">
+            <div className="mt-5 flex flex-wrap gap-2">
               {project.stack.map((tech) => (
                 <span
                   key={tech}
@@ -138,7 +136,7 @@ export function ProjectSection({
           )}
 
           {isFullProject && project.coldStartNote && (
-            <div className={`mt-3.5 flex items-start gap-2 rounded-[8px] border px-3.5 py-2 font-mono text-[11px] leading-relaxed sm:text-xs ${chipClass}`}>
+            <div className={`mt-4 flex items-start gap-2 rounded-[8px] border px-3.5 py-2 font-mono text-[11px] leading-relaxed sm:text-xs ${chipClass}`}>
               <span
                 className="mt-1.5 h-2 w-2 shrink-0 rounded-full border border-[#11111F] bg-[#FFD426]"
                 aria-hidden="true"

@@ -60,7 +60,7 @@ export const projects: ProjectItem[] = [
     shortPitch:
       'A dual-branch AI detector that catches audio-visual "half-fakes" at 99.62% accuracy.',
     description:
-      'Modern deepfakes pair real video with cloned audio to slip past single-stream filters. This late-fusion framework runs Xception-LSTM on 10-frame video for micro-flickering and ResNet-18 on 16 kHz Mel-spectrograms for 8 kHz vocoder cutoffs, merging both 512-D embeddings in 115 ms with a 0.999 AUC. Built with PyTorch and published with Bentham Science (2026).',
+      'Modern deepfakes pair real video with cloned audio to slip past single-stream filters. This late-fusion framework runs Xception-LSTM on 10-frame video for micro-flickering and ResNet-18 on 16 kHz Mel-spectrograms for 8 kHz vocoder cutoffs, merging both 512-D embeddings in 115 ms with a 0.999 AUC. Built with PyTorch.',
     color: '#FF3358',
     textColor: '#FFFFFF',
     stack: ['PyTorch', 'XceptionNet', 'LSTM', 'ResNet-18', 'FakeAVCeleb'],
@@ -70,7 +70,7 @@ export const projects: ProjectItem[] = [
     repoUrl: 'https://github.com/owem11/Multimodal-Deepfake-Detection',
     demoUrl: '',
     coldStartNote:
-      'Bentham Science (2026) · B.Tech–M.Tech thesis · Interactive simulation uses exact FakeAVCeleb v1.2 results.',
+      'B.Tech–M.Tech thesis · Interactive simulation uses exact FakeAVCeleb v1.2 results.',
     version: 'v1.4',
     year: '2026',
   },

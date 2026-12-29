@@ -55,7 +55,7 @@ export default function DeepfakeSim({ isActive }: SimulatorProps) {
         </div>
 
         <span className="hidden shrink-0 rounded-full border border-slate-200 bg-white px-2.5 py-0.5 font-mono text-[10px] font-medium text-slate-600 sm:inline-flex">
-          FakeAVCeleb v1.2 · Bentham Science 2026
+          FakeAVCeleb v1.2
         </span>
       </div>
 
