@@ -14,6 +14,7 @@ import {
   JUMP_DURATION_MS,
   applySlotDomHidden,
   applySlotDomSettled,
+  clamp01,
   hasPendingCardSpin,
   isCardShowingFront,
   resetScrollState,
@@ -53,6 +54,7 @@ function PortfolioShell() {
   const scaleRefs = useRef<Array<HTMLDivElement | null>>([]);
   const pinTriggersRef = useRef<Array<ScrollTrigger | null>>([]);
   const approachTriggersRef = useRef<Array<ScrollTrigger | null>>([]);
+  const footerBackdropRef = useRef<HTMLDivElement | null>(null);
 
   const featuredProjects = useMemo(() => getFeaturedProjects(), []);
   const deckSlots = useMemo(
@@ -193,9 +195,25 @@ function PortfolioShell() {
 
       const contactEl = document.getElementById('contact');
       const contactRect = contactEl?.getBoundingClientRect();
-      const contactFills = contactRect ? contactRect.top <= 0 && contactRect.bottom >= vh : false;
+      const footerProgress = contactRect
+        ? clamp01((vh - contactRect.top) / Math.max(1, vh))
+        : 0;
+      scrollState.footerProgress = footerProgress;
+      const backdropEl = footerBackdropRef.current;
+      if (backdropEl) {
+        if (contactRect && contactRect.top < vh) {
+          backdropEl.style.top = `${Math.max(0, contactRect.top).toFixed(1)}px`;
+          backdropEl.style.visibility = 'visible';
+        } else {
+          backdropEl.style.top = '100vh';
+          backdropEl.style.visibility = 'hidden';
+        }
+      }
       if (contactRect && contactRect.top <= vh * 0.45) {
         chosenActive = 'contact';
+      }
+      if (footerProgress > 0.02 && !isDockedRef.current) {
+        syncDockedState.current(true);
       }
 
       const firstApproachStart = approachTriggersRef.current[0]?.start ?? vh;
@@ -206,8 +224,11 @@ function PortfolioShell() {
       syncActiveSectionId.current(chosenActive);
 
       const stageNeeded =
-        !contactFills &&
-        (heroVisible || anyAnimating || anyGapVisible || hasPendingCardSpin());
+        heroVisible ||
+        footerProgress > 0.02 ||
+        anyAnimating ||
+        anyGapVisible ||
+        hasPendingCardSpin();
       syncStageVisibility.current(stageNeeded);
     };
 
@@ -242,6 +263,16 @@ function PortfolioShell() {
     const onLenisScroll = () => {
       if (scrollState.selectedJumpIndex !== null) return;
       ScrollTrigger.update();
+      // Keep footerProgress & StageCanvas wake state in sync even past the last pinned slot trigger
+      const contactEl = document.getElementById('contact');
+      if (contactEl) {
+        const vh = window.innerHeight || 1;
+        const rect = contactEl.getBoundingClientRect();
+        const nextFp = clamp01((vh - rect.top) / Math.max(1, vh));
+        if (Math.abs(nextFp - scrollState.footerProgress) > 0.0005) {
+          syncAllFromTriggers();
+        }
+      }
     };
     lenis.on('scroll', onLenisScroll);
 
@@ -264,6 +295,8 @@ function PortfolioShell() {
 
       if (sectionId === 'contact') {
         cancelJump();
+        syncDockedState.current(true);
+        syncStageVisibility.current(true);
         const contactEl = document.getElementById('contact');
         if (contactEl) {
           lenis.scrollTo(contactEl, {
@@ -296,6 +329,11 @@ function PortfolioShell() {
 
         // 2. Isolate jump state & start 1200ms timer
         scrollState.userEjectedOnHero = false;
+        scrollState.footerProgress = 0;
+        if (footerBackdropRef.current) {
+          footerBackdropRef.current.style.top = '100vh';
+          footerBackdropRef.current.style.visibility = 'hidden';
+        }
         scrollState.selectedJumpIndex = slotIdx;
         scrollState.jumpStartTime = performance.now();
         scrollState.jumpDuration = JUMP_DURATION_MS;
@@ -399,6 +437,35 @@ function PortfolioShell() {
         });
         pinTriggersRef.current[i] = pinTrig;
       });
+
+      const contactEl = document.getElementById('contact');
+      if (contactEl) {
+        ScrollTrigger.create({
+          trigger: contactEl,
+          start: 'top bottom',
+          end: 'bottom bottom',
+          onUpdate: () => {
+            if (scrollState.selectedJumpIndex !== null) return;
+            syncAllFromTriggers();
+          },
+          onEnter: () => {
+            if (scrollState.selectedJumpIndex !== null) return;
+            syncAllFromTriggers();
+          },
+          onLeave: () => {
+            if (scrollState.selectedJumpIndex !== null) return;
+            syncAllFromTriggers();
+          },
+          onEnterBack: () => {
+            if (scrollState.selectedJumpIndex !== null) return;
+            syncAllFromTriggers();
+          },
+          onLeaveBack: () => {
+            if (scrollState.selectedJumpIndex !== null) return;
+            syncAllFromTriggers();
+          },
+        });
+      }
     });
 
     let resizeTimer = 0;
@@ -440,7 +507,14 @@ function PortfolioShell() {
   }, [deckSlots, registerScrollHandler]);
 
   return (
-    <div className="min-h-screen overflow-x-clip bg-[#F4F1EA] text-[#11111F]">
+    <div className="relative isolate min-h-screen overflow-x-clip bg-[#F4F1EA] text-[#11111F]">
+      {/* Dedicated #11111F footer backdrop placed strictly behind StageCanvas */}
+      <div
+        ref={footerBackdropRef}
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-0 bg-[#11111F]"
+        style={{ top: '100vh', visibility: 'hidden' }}
+      />
       <StageCanvas />
       <Navbar />
 

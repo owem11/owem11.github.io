@@ -31,7 +31,7 @@ export const profile: Profile = {
   intro:
     'I build full-stack web applications, computer-vision pipelines, and interactive graphics systems. Each project below runs as a self-contained hardware cartridge right in your browser.',
   aboutText:
-    "I'm a Computer Science & Engineering developer building full-stack web apps, Android apps, desktop utilities, and applied AI systems — taking projects from clean architecture and model pipelines to fast, polished interfaces.",
+    "I'm a developer who works with full-stack web apps, Android apps, desktop utilities, and applied AI systems - taking projects from clean architecture and model pipelines to fast, polished interfaces.",
   location: 'India',
   availability: 'Open to full-time roles & collaborations',
   email: 'abhishek29112003@gmail.com',

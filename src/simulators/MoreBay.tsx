@@ -16,6 +16,56 @@ const CARD_PALETTE: Record<string, string> = {
 
 const FALLBACK_PALETTE = ['#FDBA74', '#93C5FD', '#BEF264', '#E2E8F0'];
 
+const extraPreviewModules = import.meta.glob<string>(
+  '../assets/previews/*.{webp,png,jpg,jpeg}',
+  { eager: true, query: '?url', import: 'default' },
+);
+
+const EXTRA_PREVIEW_EXT_PRIORITY = ['webp', 'png', 'jpg', 'jpeg'] as const;
+const EXTRA_PREVIEW_ALIASES: Record<string, string[]> = {
+  'gdsc-gbu': ['gdsc-gbu', 'gdsc_gbu', 'gdsc', 'gdscgbu'],
+};
+
+const extraPreviewLookup = (() => {
+  const byNameAndExt = new Map<
+    string,
+    Partial<Record<(typeof EXTRA_PREVIEW_EXT_PRIORITY)[number], string>>
+  >();
+
+  for (const [path, url] of Object.entries(extraPreviewModules)) {
+    const match = path.match(/\/([^/]+)\.([^./]+)$/);
+    if (!match) continue;
+    const name = match[1].toLowerCase();
+    const ext = match[2].toLowerCase() as (typeof EXTRA_PREVIEW_EXT_PRIORITY)[number];
+    if (!EXTRA_PREVIEW_EXT_PRIORITY.includes(ext)) continue;
+    const entry = byNameAndExt.get(name) ?? {};
+    entry[ext] = url;
+    byNameAndExt.set(name, entry);
+  }
+
+  const resolved = new Map<string, string>();
+  for (const [name, entry] of byNameAndExt.entries()) {
+    for (const ext of EXTRA_PREVIEW_EXT_PRIORITY) {
+      const candidateUrl = entry[ext];
+      if (candidateUrl) {
+        resolved.set(name, candidateUrl);
+        break;
+      }
+    }
+  }
+  return resolved;
+})();
+
+function resolveExtraPreviewUrl(id: string): string | null {
+  const key = id.toLowerCase();
+  const candidates = EXTRA_PREVIEW_ALIASES[key] ?? [key];
+  for (const candidate of candidates) {
+    const url = extraPreviewLookup.get(candidate.toLowerCase());
+    if (url) return url;
+  }
+  return null;
+}
+
 interface ArchiveCardData {
   id: string;
   title: string;
@@ -631,6 +681,7 @@ function RepoIllustration({ id }: { id: string }) {
 export default function MoreBay({ isActive }: SimulatorProps) {
   const trayRef = useRef<HTMLDivElement>(null);
   const [flippedIds, setFlippedIds] = useState<Record<string, boolean>>({});
+  const [failedPreviewIds, setFailedPreviewIds] = useState<Record<string, boolean>>({});
   const overflowProjects = useMemo(() => getOverflowProjects(), []);
 
   const typingProject = useMemo(
@@ -885,6 +936,8 @@ export default function MoreBay({ isActive }: SimulatorProps) {
         {bottomCards.map((card) => {
           const isFlipped = Boolean(flippedIds[card.id]);
           const showDistinctCode = card.primaryHref !== card.repoUrl;
+          const previewUrl = resolveExtraPreviewUrl(card.id);
+          const showPreviewImage = Boolean(previewUrl && !failedPreviewIds[card.id]);
           return (
             <div
               key={card.id}
@@ -911,7 +964,22 @@ export default function MoreBay({ isActive }: SimulatorProps) {
 
                       <div className="flex flex-1 flex-col p-3.5 sm:p-4">
                         <div className="aspect-[16/10] w-full overflow-hidden rounded-[7px] border-2 border-[#11111F] bg-white">
-                          <RepoIllustration id={card.id} />
+                          {showPreviewImage ? (
+                            <img
+                              src={previewUrl!}
+                              alt={`${card.title} website preview`}
+                              loading="lazy"
+                              decoding="async"
+                              onError={() =>
+                                setFailedPreviewIds((prev) =>
+                                  prev[card.id] ? prev : { ...prev, [card.id]: true },
+                                )
+                              }
+                              className="h-full w-full bg-white object-contain p-1"
+                            />
+                          ) : (
+                            <RepoIllustration id={card.id} />
+                          )}
                         </div>
 
                         <h3 className="mt-3 font-display text-xl font-bold leading-tight text-[#11111F]">

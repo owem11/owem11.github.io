@@ -18,8 +18,6 @@ import {
 } from './SceneController';
 import { triggerScrollJumpSnap } from './scrollStore';
 
-const STAGE_BG = '#F4F1EA';
-
 interface ErrorBoundaryState {
   hasError: boolean;
 }
@@ -79,7 +77,7 @@ export function StageCanvas() {
 
   return (
     <div
-      className="fixed inset-0 z-0"
+      className="fixed inset-0 z-[1]"
       aria-label="Interactive 3D Cartridge Deck"
     >
       {/* Mount SceneController BEFORE CartridgeDeck so single-owner ownedIndex resolves cleanly */}
@@ -89,14 +87,18 @@ export function StageCanvas() {
           shadows={false}
           camera={{ fov: 32, near: 0.1, far: 100, position: [6.8, 5.4, 7.6] }}
           gl={{
+            alpha: true,
             antialias: true,
             powerPreference: 'high-performance',
             toneMapping: THREE.NoToneMapping,
             outputColorSpace: THREE.SRGBColorSpace,
           }}
+          onCreated={({ gl, scene }) => {
+            scene.background = null;
+            gl.setClearColor(0x000000, 0);
+          }}
           frameloop={isStageVisible ? 'always' : 'never'}
         >
-          <color attach="background" args={[STAGE_BG]} />
           <FrameInvalidator active={isStageVisible} />
           <OrbitControls
             ref={controlsRef}

@@ -170,11 +170,12 @@ export function SceneController({
   bridgeRef,
   controlsRef,
 }: SceneControllerProps) {
-  const { camera, gl, size, invalidate } = useThree();
+  const { camera, gl, scene, size, invalidate } = useThree();
   const initializedRef = useRef(false);
   const lastOffsetWeightRef = useRef(-1);
   const lastSizeRef = useRef({ width: 0, height: 0 });
   const wasControlsDisabledRef = useRef(false);
+  const wasInFooterRef = useRef(false);
   const isCardSpinRangeRef = useRef(false);
   const dragPosRef = useRef<{ x: number; y: number } | null>(null);
   const lastUiRef = useRef({ visible: false, isFlippedBack: false, slotLabel: '' });
@@ -206,6 +207,12 @@ export function SceneController({
     cornerVec: new THREE.Vector3(),
   });
 
+  // Keep WebGL canvas transparent so the dedicated DOM backdrop behind StageCanvas handles #F4F1EA / #11111F
+  useEffect(() => {
+    scene.background = null;
+    gl.setClearColor(0x000000, 0);
+  }, [gl, scene]);
+
   // Register frame invalidator so texture loads & Flip button wake the canvas immediately
   useEffect(() => {
     scrollState.onFrameInvalidate = invalidate;
@@ -222,11 +229,17 @@ export function SceneController({
     if (!persp.isPerspectiveCamera) return;
 
     const { width, height } = size;
-    const forceClear =
-      scrollState.heroProgress >= 0.35 ||
-      scrollState.activeU > 0 ||
-      scrollState.selectedJumpIndex !== null;
-    const weight = forceClear ? 0 : 1 - smoothstep(0, 0.35, scrollState.heroProgress);
+    const isJump = scrollState.selectedJumpIndex !== null;
+    const heroOffsetWeight =
+      scrollState.heroProgress >= 0.35
+        ? 0
+        : 1 - smoothstep(0, 0.35, scrollState.heroProgress);
+    const footerOffsetWeight =
+      !isJump && scrollState.footerProgress > 0.001
+        ? smoothstep(0, 0.4, scrollState.footerProgress)
+        : 0;
+    const forceClear = scrollState.activeU > 0 || isJump;
+    const weight = forceClear ? 0 : Math.max(heroOffsetWeight, footerOffsetWeight);
 
     if (weight > 0.001) {
       const baseOffset = getBaseViewOffset(width, height);
@@ -361,6 +374,7 @@ export function SceneController({
     };
 
     const isJump = scrollState.selectedJumpIndex !== null;
+    const inFooter = !isJump && scrollState.footerProgress > 0.02;
     const { index: activeIdx, u } = resolveActiveUnifiedSlot();
     scrollState.activeSlotIndex = activeIdx;
     scrollState.activeU = u;
@@ -369,6 +383,18 @@ export function SceneController({
     if (scrollState.jumpSnapFrames > 0) {
       scrollState.jumpSnapFrames -= 1;
     }
+
+    // Snap camera cleanly back to exact canonical hero pose once on footer entry
+    if (inFooter && !wasInFooterRef.current && persp.isPerspectiveCamera) {
+      const canonical = getCanonicalCameraPosition(size.width, size.height);
+      persp.position.copy(canonical);
+      persp.lookAt(...ORBIT_TARGET);
+      if (controls) {
+        controls.target.set(...ORBIT_TARGET);
+        controls.update();
+      }
+    }
+    wasInFooterRef.current = inFooter;
 
     // 1. Lock OrbitControls cleanly during ANY transition (prevents damping drift mid-zoom!)
     if (controls) {
@@ -385,12 +411,20 @@ export function SceneController({
       }
     }
 
-    // 2. Clear hero viewOffset early (0 -> 0.35), unconditionally cleared once activeU > 0 or jumping
-    const forceClearOffset =
-      scrollState.heroProgress >= 0.35 || u > 0 || isJump;
+    // 2. Clear hero viewOffset early (0 -> 0.35), smoothly re-apply on footer entry (0 -> 0.4),
+    //    and unconditionally clear once activeU > 0 or jumping
+    const heroOffsetWeight =
+      scrollState.heroProgress >= 0.35
+        ? 0
+        : 1 - smoothstep(0, 0.35, scrollState.heroProgress);
+    const footerOffsetWeight =
+      !isJump && scrollState.footerProgress > 0.001
+        ? smoothstep(0, 0.4, scrollState.footerProgress)
+        : 0;
+    const forceClearOffset = u > 0 || isJump;
     const offsetWeight = forceClearOffset
       ? 0
-      : 1 - smoothstep(0, 0.35, scrollState.heroProgress);
+      : Math.max(heroOffsetWeight, footerOffsetWeight);
     const sizeChanged =
       lastSizeRef.current.width !== size.width ||
       lastSizeRef.current.height !== size.height;
@@ -420,12 +454,28 @@ export function SceneController({
     // Always update camera world matrix before computing vectors or projecting corners
     persp.updateMatrixWorld(true);
 
-    // 3. Expanded inspectable & flippable window: 0.32 <= u < 0.88 (while not jumping)
-    const inCardSpinRange = !isJump && activeIdx >= 0 && u >= 0.32 && u < 0.88;
+    // 3. Expanded inspectable & flippable window: 0.32 <= u < 0.88 (while not jumping or in footer)
+    const inCardSpinRange =
+      !isJump &&
+      scrollState.footerProgress <= 0.05 &&
+      activeIdx >= 0 &&
+      u >= 0.32 &&
+      u < 0.88;
     scrollState.inspectableSlotIndex = inCardSpinRange ? activeIdx : -1;
 
     if (inCardSpinRange) {
       scrollState.lastSettlingSlotIndex = activeIdx;
+      scrollState.settleFlipDeadline = 0;
+    }
+
+    if (inFooter) {
+      scrollState.cardSpinX = 0;
+      scrollState.cardSpinY = 0;
+      scrollState.targetSpinX = 0;
+      scrollState.targetSpinY = 0;
+      scrollState.isDraggingCard = false;
+      scrollState.isSpinningCard = false;
+      scrollState.lastSettlingSlotIndex = -1;
       scrollState.settleFlipDeadline = 0;
     }
 
@@ -492,6 +542,15 @@ export function SceneController({
 
     if (!deckRoot || !persp.isPerspectiveCamera) {
       return;
+    }
+
+    if (inFooter) {
+      const footerEase = smoothstep(0, 0.85, scrollState.footerProgress);
+      deckRoot.position.y = THREE.MathUtils.lerp(-1.12, -0.78, footerEase);
+      deckRoot.scale.setScalar(THREE.MathUtils.lerp(0.92, 1.0, footerEase));
+    } else if (deckRoot.position.y !== -0.78 || deckRoot.scale.x !== 1) {
+      deckRoot.position.y = -0.78;
+      deckRoot.scale.setScalar(1);
     }
 
     deckRoot.updateMatrixWorld(true);

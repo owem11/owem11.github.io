@@ -13,6 +13,7 @@ export interface InspectUiState {
 
 export interface ScrollState {
   heroProgress: number;
+  footerProgress: number;
   approachProgresses: number[];
   slotProgresses: number[];
   activeSlotIndex: number;
@@ -42,6 +43,7 @@ export const JUMP_DURATION_MS = 1200;
 
 export const scrollState: ScrollState = {
   heroProgress: 0,
+  footerProgress: 0,
   approachProgresses: [],
   slotProgresses: [],
   activeSlotIndex: -1,
@@ -68,6 +70,7 @@ export const scrollState: ScrollState = {
 
 export function resetScrollState(slotCount: number) {
   scrollState.heroProgress = 0;
+  scrollState.footerProgress = 0;
   scrollState.approachProgresses = Array.from({ length: slotCount }, () => 0);
   scrollState.slotProgresses = Array.from({ length: slotCount }, () => 0);
   scrollState.activeSlotIndex = -1;
@@ -167,6 +170,10 @@ export function resolveActiveUnifiedSlot(): { index: number; u: number } {
         Math.max(100, scrollState.jumpDuration),
     );
     return { index: scrollState.selectedJumpIndex, u: t };
+  }
+
+  if (scrollState.footerProgress > 0.02) {
+    return { index: -1, u: 0 };
   }
 
   let bestPinnedIdx = -1;
