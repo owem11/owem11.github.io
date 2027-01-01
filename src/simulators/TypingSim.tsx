@@ -384,11 +384,11 @@ export default function TypingSim({ isActive }: SimulatorProps) {
       onMouseMove={() => {
         if (chromeDimmed) setChromeDimmed(false);
       }}
-      className="relative flex h-full min-h-0 flex-1 select-none flex-col justify-between overflow-hidden"
+      className="relative flex min-h-[400px] min-w-0 flex-1 select-none flex-col justify-between overflow-x-clip lg:h-full lg:min-h-0 lg:overflow-hidden"
     >
       {/* Top Chrome Bar */}
       <header
-        className={`z-10 flex shrink-0 items-center justify-between gap-2 px-4 pt-3.5 transition-opacity duration-200 sm:px-6 sm:pt-4 ${chromeOpacityClass}`}
+        className={`z-10 flex shrink-0 flex-wrap items-center justify-between gap-2 px-3 pt-3 transition-opacity duration-200 sm:px-6 sm:pt-4 ${chromeOpacityClass}`}
       >
         {/* Left: Brand mark */}
         <button
@@ -416,7 +416,7 @@ export default function TypingSim({ isActive }: SimulatorProps) {
 
         {/* Right: Frosted Glass Mode/Utility Pill */}
         <div
-          className="flex items-center gap-0.5 rounded-full border px-1.5 py-1 text-xs backdrop-blur-md"
+          className="flex max-w-full flex-wrap items-center gap-0.5 rounded-full border px-1.5 py-1 text-xs backdrop-blur-md"
           style={{
             backgroundColor: 'var(--tm-pill-bg)',
             borderColor: 'var(--tm-surface-border)',

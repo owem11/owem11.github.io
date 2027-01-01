@@ -1671,14 +1671,21 @@ function drawFrontScreenTexture(
     const srcW = Math.max(1, loadedImg.naturalWidth - srcX * 2);
     const srcH = Math.max(1, loadedImg.naturalHeight - srcY * 2);
 
-    // Mirror SceneController's exact scaleEl fit inside the W x H (1440 x 768) canvas
-    const viewScale = Math.min(W / vw, H / vh);
-    const viewX = (W - vw * viewScale) / 2;
-    const viewY = (H - vh * viewScale) / 2;
-    const destX = viewX;
-    const destY = viewY + navH * viewScale;
-    const destW = vw * viewScale;
-    const destH = Math.max(1, (vh - navH) * viewScale);
+    let destX = 0;
+    let destY = 0;
+    let destW = W;
+    let destH = H;
+
+    if (vw >= vh) {
+      // Desktop/landscape: mirror SceneController's exact scaleEl fit inside W x H (1440 x 768)
+      const viewScale = Math.min(W / vw, H / vh);
+      const viewX = (W - vw * viewScale) / 2;
+      const viewY = (H - vh * viewScale) / 2;
+      destX = viewX;
+      destY = viewY + navH * viewScale;
+      destW = vw * viewScale;
+      destH = Math.max(1, (vh - navH) * viewScale);
+    }
 
     const fit = Math.min(destW / srcW, destH / srcH);
     const drawW = srcW * fit;

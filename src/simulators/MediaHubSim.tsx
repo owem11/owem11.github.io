@@ -149,8 +149,8 @@ export default function MediaHubSim({ isActive }: SimulatorProps) {
         const availH = Math.max(360, rect.height);
         setPhoneScale(Math.min(1, Math.max(0.62, availH / PHONE_H)));
       } else {
-        const availW = Math.max(260, rect.width);
-        setPhoneScale(Math.min(0.95, Math.max(0.85, availW / (PHONE_W + 8))));
+        const availW = Math.max(240, rect.width || window.innerWidth - 48);
+        setPhoneScale(Math.min(1, Math.max(0.78, (availW - 12) / PHONE_W)));
       }
     };
 
@@ -380,7 +380,7 @@ export default function MediaHubSim({ isActive }: SimulatorProps) {
 
   return (
     <div
-      className={`flex h-full min-h-0 w-full flex-col overflow-hidden transition-colors duration-200 ${theme.stageBg} ${theme.text}`}
+      className={`flex h-auto min-h-0 w-full flex-col overflow-x-clip transition-colors duration-200 lg:h-full lg:overflow-hidden ${theme.stageBg} ${theme.text}`}
     >
       {/* Compact Non-Navigational Top Bar */}
       <div
@@ -437,12 +437,12 @@ export default function MediaHubSim({ isActive }: SimulatorProps) {
       {/* Main Centered Workspace */}
       <div
         data-lenis-prevent
-        className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 overflow-y-auto p-3 sm:p-4 lg:flex-row lg:gap-8 lg:overflow-hidden"
+        className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 overflow-visible p-3 sm:p-4 lg:flex-row lg:gap-8 lg:overflow-hidden"
       >
         {/* Scaled Android Phone Frame */}
         <div
           ref={phoneSlotRef}
-          className="flex min-h-0 shrink-0 items-center justify-center lg:h-full"
+          className="flex min-h-0 w-full shrink-0 items-center justify-center lg:h-full lg:w-auto"
         >
           <div
             className="relative shrink-0"

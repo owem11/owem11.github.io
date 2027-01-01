@@ -10,6 +10,7 @@ import { OrbitControls } from '@react-three/drei';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import * as THREE from 'three';
 import { usePortfolio } from '../context/PortfolioContext';
+import { useIsDesktopStage } from '../hooks/useIsDesktopStage';
 import { CartridgeDeck } from './CartridgeDeck';
 import {
   ORBIT_TARGET,
@@ -67,6 +68,8 @@ function FrameInvalidator({ active }: { active: boolean }) {
 
 export function StageCanvas() {
   const { isStageVisible } = usePortfolio();
+  const isDesktopStage = useIsDesktopStage();
+  const stageWrapRef = useRef<HTMLDivElement | null>(null);
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
   const bridgeRef = useRef<DeckControllerBridge>({
     deckRoot: null,
@@ -77,13 +80,20 @@ export function StageCanvas() {
 
   return (
     <div
-      className="fixed inset-0 z-[1]"
+      ref={stageWrapRef}
+      className="fixed inset-x-0 top-0 z-[1] h-screen"
+      style={{
+        height: '100dvh',
+        touchAction: 'pan-y',
+        pointerEvents: isStageVisible ? 'auto' : 'none',
+      }}
       aria-label="Interactive 3D Cartridge Deck"
     >
       {/* Mount SceneController BEFORE CartridgeDeck so single-owner ownedIndex resolves cleanly */}
       <CanvasErrorBoundary>
         <Canvas
-          dpr={[1, 1.5]}
+          style={{ touchAction: 'pan-y' }}
+          dpr={isDesktopStage ? [1, 2] : [1, 1.5]}
           shadows={false}
           camera={{ fov: 32, near: 0.1, far: 100, position: [6.8, 5.4, 7.6] }}
           gl={{
@@ -96,6 +106,7 @@ export function StageCanvas() {
           onCreated={({ gl, scene }) => {
             scene.background = null;
             gl.setClearColor(0x000000, 0);
+            gl.domElement.style.touchAction = 'pan-y';
           }}
           frameloop={isStageVisible ? 'always' : 'never'}
         >
@@ -103,6 +114,7 @@ export function StageCanvas() {
           <OrbitControls
             ref={controlsRef}
             makeDefault
+            enabled={isDesktopStage}
             target={ORBIT_TARGET}
             enableZoom={false}
             enablePan={false}
@@ -111,7 +123,12 @@ export function StageCanvas() {
             minPolarAngle={0.25}
             maxPolarAngle={Math.PI * 0.48}
           />
-          <SceneController bridgeRef={bridgeRef} controlsRef={controlsRef} />
+          <SceneController
+            bridgeRef={bridgeRef}
+            controlsRef={controlsRef}
+            stageWrapRef={stageWrapRef}
+            isDesktopStage={isDesktopStage}
+          />
           <CartridgeDeck bridgeRef={bridgeRef} />
         </Canvas>
       </CanvasErrorBoundary>

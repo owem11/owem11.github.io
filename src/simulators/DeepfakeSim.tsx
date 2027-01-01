@@ -24,7 +24,7 @@ export default function DeepfakeSim({ isActive }: SimulatorProps) {
   const [compressed, setCompressed] = useState(false);
 
   return (
-    <div className="relative flex h-full min-h-0 flex-1 select-none flex-col overflow-hidden bg-white text-[#0F172A]">
+    <div className="relative flex min-h-[380px] min-w-0 flex-1 select-none flex-col overflow-x-auto bg-white text-[#0F172A] lg:h-full lg:min-h-0 lg:overflow-hidden">
       {/* Compact Light Top Tab Bar */}
       <div className="flex h-10 shrink-0 items-center justify-between gap-2 overflow-x-auto border-b border-slate-200 bg-slate-50 px-3 sm:px-4">
         <div

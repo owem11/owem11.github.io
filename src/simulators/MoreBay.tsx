@@ -1,7 +1,14 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import { ExternalLink, Github, RotateCcw, RotateCw, Terminal } from 'lucide-react';
+import { Download, ExternalLink, Github, RotateCcw, RotateCw, Terminal } from 'lucide-react';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { extraRepos, getOverflowProjects, type PrimaryType } from '../data/projects';
+import {
+  extraRepos,
+  getOverflowProjects,
+  getProjectCtas,
+  type CtaKind,
+  type PrimaryType,
+  type ProjectCta,
+} from '../data/projects';
 import type { SimulatorProps } from './index';
 
 // Keep TypingSim in its own separate lazy chunk
@@ -72,8 +79,7 @@ interface ArchiveCardData {
   description: string;
   stack: string[];
   primaryType: PrimaryType;
-  primaryHref: string;
-  repoUrl: string;
+  ctas: ProjectCta[];
   color: string;
   serial: string;
   version: string;
@@ -82,8 +88,10 @@ interface ArchiveCardData {
   isClientSim?: boolean;
 }
 
-function getPrimaryCtaLabel(primaryType: PrimaryType): string {
-  return primaryType === 'app' ? 'Get the app' : 'Open the full website';
+function renderCtaIcon(kind: CtaKind) {
+  if (kind === 'repo') return <Github className="h-3.5 w-3.5 shrink-0" />;
+  if (kind === 'app') return <Download className="h-3.5 w-3.5 shrink-0" />;
+  return <ExternalLink className="h-3.5 w-3.5 shrink-0" />;
 }
 
 function buildBarcodeBars(serial: string): Array<{ x: number; w: number }> {
@@ -701,11 +709,7 @@ export default function MoreBay({ isActive }: SimulatorProps) {
       description: typingProject.description,
       stack: typingProject.stack,
       primaryType: typingProject.primaryType,
-      primaryHref:
-        typingProject.primaryType === 'app'
-          ? typingProject.repoUrl
-          : typingProject.demoUrl || typingProject.repoUrl,
-      repoUrl: typingProject.repoUrl,
+      ctas: getProjectCtas(typingProject),
       color: '#38BDF8',
       serial: 'MORE-01',
       version: typingProject.version || 'v1.0',
@@ -723,8 +727,7 @@ export default function MoreBay({ isActive }: SimulatorProps) {
         description: p.shortPitch,
         stack: p.stack,
         primaryType: p.primaryType,
-        primaryHref: p.primaryType === 'app' ? p.repoUrl : p.demoUrl || p.repoUrl,
-        repoUrl: p.repoUrl,
+        ctas: getProjectCtas(p),
         color:
           CARD_PALETTE[p.id] ?? p.color ?? FALLBACK_PALETTE[idx % FALLBACK_PALETTE.length],
         serial: p.serial,
@@ -738,9 +741,7 @@ export default function MoreBay({ isActive }: SimulatorProps) {
         description: repo.summary,
         stack: repo.stack,
         primaryType: repo.primaryType,
-        primaryHref:
-          repo.primaryType === 'app' ? repo.repoUrl : repo.demoUrl || repo.repoUrl,
-        repoUrl: repo.repoUrl,
+        ctas: getProjectCtas(repo),
         color: CARD_PALETTE[repo.id] ?? FALLBACK_PALETTE[idx % FALLBACK_PALETTE.length],
         serial: `EXTRA-${String(idx + 1).padStart(2, '0')}`,
         version: 'v1.0',
@@ -790,7 +791,7 @@ export default function MoreBay({ isActive }: SimulatorProps) {
   return (
     <div
       ref={trayRef}
-      className="flex w-full flex-col gap-6 rounded-[14px] border-2 border-[#11111F] bg-[#11111F] p-4 text-[#11111F] sm:p-6 lg:gap-8 lg:p-8"
+      className="flex w-full flex-col gap-5 rounded-[14px] border-2 border-[#11111F] bg-[#11111F] p-3 text-[#11111F] sm:gap-6 sm:p-5 lg:gap-8 lg:p-8"
     >
       {/* Top Featured Cartridge (Full width, #38BDF8 sky blue) */}
       {primaryCard && (
@@ -838,37 +839,48 @@ export default function MoreBay({ isActive }: SimulatorProps) {
                         ))}
                       </div>
 
-                      <div className="mt-4 flex flex-wrap items-center gap-4">
-                        <a
-                          href={primaryCard.primaryHref}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-2 rounded-[9px] border-2 border-[#11111F] bg-[#FFFFFF] px-5 py-2.5 font-display text-xs font-bold uppercase tracking-wider text-[#11111F] brutal-shadow-sm transition-transform duration-150 hover:-translate-y-0.5 sm:text-sm"
-                        >
-                          <ExternalLink className="h-4 w-4" />
-                          {getPrimaryCtaLabel(primaryCard.primaryType)}
-                        </a>
+                      <div className="mt-4 flex flex-wrap items-center gap-2">
+                        {primaryCard.ctas.map((cta) => {
+                          const isPrimary = primaryCard.ctas.length === 1 || cta.kind !== 'repo';
+                          const styleClass = isPrimary
+                            ? 'border-2 border-[#11111F] bg-[#FFFFFF] text-[#11111F] brutal-shadow-sm'
+                            : 'border-2 border-[#11111F]/70 bg-[#11111F]/10 text-[#11111F] hover:bg-[#11111F]/18';
 
-                        {primaryCard.primaryHref !== primaryCard.repoUrl && (
-                          <a
-                            href={primaryCard.repoUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold underline decoration-2 underline-offset-4 transition-opacity hover:opacity-80 sm:text-sm"
-                          >
-                            <Github className="h-4 w-4" />
-                            Read the code
-                          </a>
-                        )}
+                          if (!cta.href) {
+                            return (
+                              <span
+                                key={cta.kind}
+                                aria-disabled="true"
+                                className={`inline-flex cursor-not-allowed items-center gap-2 rounded-[9px] px-4 py-2.5 font-display text-xs font-bold uppercase tracking-wider opacity-55 sm:text-[13px] ${styleClass}`}
+                              >
+                                {renderCtaIcon(cta.kind)}
+                                {cta.label}
+                              </span>
+                            );
+                          }
+
+                          return (
+                            <a
+                              key={cta.kind}
+                              href={cta.href}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className={`inline-flex items-center gap-2 rounded-[9px] px-4 py-2.5 font-display text-xs font-bold uppercase tracking-wider transition-transform duration-150 hover:-translate-y-0.5 sm:text-[13px] ${styleClass}`}
+                            >
+                              {renderCtaIcon(cta.kind)}
+                              {cta.label}
+                            </a>
+                          );
+                        })}
                       </div>
                     </div>
 
                     {/* Right: Black-top simulation frame matching ProjectSection.tsx */}
-                    <div className="flex h-[460px] w-full flex-col overflow-hidden rounded-[12px] border-2 border-[#11111F] bg-white sm:h-[500px] lg:h-[540px]">
-                      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b-2 border-[#11111F] bg-[#11111F] px-4 py-2 text-white">
-                        <div className="flex min-w-0 items-center gap-2 font-mono text-xs font-semibold">
+                    <div className="flex min-h-[380px] w-full min-w-0 flex-col overflow-hidden rounded-[12px] border-2 border-[#11111F] bg-white lg:h-[540px]">
+                      <div className="flex shrink-0 items-center justify-between gap-2 border-b-2 border-[#11111F] bg-[#11111F] px-3 py-2 text-white sm:px-4">
+                        <div className="flex min-w-0 items-center gap-2 font-mono text-[11px] font-semibold sm:text-xs">
                           <Terminal className="h-3.5 w-3.5 shrink-0 text-[#FFD426]" />
-                          <span className="truncate">{primaryCard.title} — typing.cartridge</span>
+                          <span className="min-w-0 truncate">{primaryCard.title} - typing.cartridge</span>
                         </div>
                         <div className="flex shrink-0 items-center gap-2.5 font-mono text-[10px] font-bold uppercase tracking-wider">
                           <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-2 py-0.5 text-white/90">
@@ -932,10 +944,10 @@ export default function MoreBay({ isActive }: SimulatorProps) {
       )}
 
       {/* Bottom Row: 4 colorful mini-cartridge cards */}
-      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:gap-7 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-7">
         {bottomCards.map((card) => {
           const isFlipped = Boolean(flippedIds[card.id]);
-          const showDistinctCode = card.primaryHref !== card.repoUrl;
+          const hasMultipleCtas = card.ctas.length > 1;
           const previewUrl = resolveExtraPreviewUrl(card.id);
           const showPreviewImage = Boolean(previewUrl && !failedPreviewIds[card.id]);
           return (
@@ -989,26 +1001,39 @@ export default function MoreBay({ isActive }: SimulatorProps) {
                           {card.description}
                         </p>
 
-                        <div className="mt-auto flex flex-wrap items-center gap-2.5 pt-4">
-                          <a
-                            href={card.primaryHref}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-[9px] border-2 border-[#11111F] bg-[#FFFFFF] px-3 py-2 font-mono text-[11px] font-bold uppercase tracking-wide text-[#11111F] brutal-shadow-sm transition-transform duration-150 hover:-translate-y-0.5"
-                          >
-                            <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-                            {getPrimaryCtaLabel(card.primaryType)}
-                          </a>
-                          {showDistinctCode && (
-                            <a
-                              href={card.repoUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 font-mono text-[11px] font-bold underline decoration-2 underline-offset-4 transition-opacity hover:opacity-75"
-                            >
-                              Code
-                            </a>
-                          )}
+                        <div className="mt-auto flex flex-col gap-1.5 pt-4">
+                          {card.ctas.map((cta) => {
+                            const isPrimary = !hasMultipleCtas || cta.kind !== 'repo';
+                            const styleClass = isPrimary
+                              ? 'border-2 border-[#11111F] bg-[#FFFFFF] text-[#11111F] brutal-shadow-sm'
+                              : 'border-2 border-[#11111F]/70 bg-[#11111F]/10 text-[#11111F] hover:bg-[#11111F]/18';
+
+                            if (!cta.href) {
+                              return (
+                                <span
+                                  key={cta.kind}
+                                  aria-disabled="true"
+                                  className={`inline-flex w-full cursor-not-allowed items-center justify-center gap-1.5 whitespace-nowrap rounded-[9px] px-3 py-2 font-mono text-[11px] font-bold uppercase tracking-wide opacity-55 ${styleClass}`}
+                                >
+                                  {renderCtaIcon(cta.kind)}
+                                  {cta.label}
+                                </span>
+                              );
+                            }
+
+                            return (
+                              <a
+                                key={cta.kind}
+                                href={cta.href}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className={`inline-flex w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-[9px] px-3 py-2 font-mono text-[11px] font-bold uppercase tracking-wide transition-transform duration-150 hover:-translate-y-0.5 ${styleClass}`}
+                              >
+                                {renderCtaIcon(cta.kind)}
+                                {cta.label}
+                              </a>
+                            );
+                          })}
                         </div>
                       </div>
                     </div>

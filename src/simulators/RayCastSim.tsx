@@ -858,12 +858,12 @@ export default function RayCastSim({ isActive }: SimulatorProps) {
       )}
 
       {/* Main Viewport Area */}
-      <div className="relative flex min-h-0 flex-1 gap-2.5 overflow-hidden p-2 sm:p-2.5">
+      <div className="relative flex min-h-0 flex-1 flex-col gap-2.5 overflow-hidden p-2 sm:p-2.5 md:flex-row">
         {/* 2D Top-Down DDA Grid Card */}
         {show2D && (
           <div
-            className={`flex h-full min-h-0 flex-col rounded-lg border border-[#222936] bg-[#0F131A] p-2.5 ${
-              viewMode === 'Expanded 2D' ? 'flex-1' : 'w-[39%] min-w-[200px] shrink-0'
+            className={`flex min-h-[240px] min-w-0 flex-col rounded-lg border border-[#222936] bg-[#0F131A] p-2.5 md:h-full md:min-h-0 ${
+              viewMode === 'Expanded 2D' ? 'flex-1' : 'w-full md:w-[39%] md:min-w-[200px] md:shrink-0'
             }`}
           >
             <div className="mb-1.5 flex shrink-0 items-center justify-between gap-2 font-mono text-[9.5px] text-slate-400 sm:text-[10px]">
@@ -906,7 +906,7 @@ export default function RayCastSim({ isActive }: SimulatorProps) {
 
         {/* 2.5D First-Person Projection Card */}
         {show3D && (
-          <div className="relative h-full min-h-0 min-w-0 flex-1 overflow-hidden rounded-lg border border-[#222936] bg-[#0D1117]">
+          <div className="relative min-h-[260px] min-w-0 flex-1 overflow-hidden rounded-lg border border-[#222936] bg-[#0D1117] md:h-full md:min-h-0">
             <canvas ref={canvas3DRef} className="block h-full w-full" />
 
             {/* Full 3D corner telemetry pill */}

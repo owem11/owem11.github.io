@@ -8,6 +8,13 @@ export type SimKey =
   | 'more';
 
 export type PrimaryType = 'app' | 'website';
+export type CtaKind = 'repo' | 'app' | 'website';
+
+export interface ProjectCta {
+  kind: CtaKind;
+  label: 'Visit Repository' | 'Get the App' | 'Visit Website';
+  href?: string;
+}
 
 export interface ProjectItem {
   id: string;
@@ -27,6 +34,8 @@ export interface ProjectItem {
   simKey: SimKey;
   repoUrl: string;
   demoUrl?: string;
+  downloadUrl?: string;
+  expectsWebsite?: boolean;
   previewImageUrl?: string;
   coldStartNote?: string;
   version: string;
@@ -42,6 +51,7 @@ export interface ExtraRepo {
   primaryType: PrimaryType;
   repoUrl: string;
   demoUrl?: string;
+  downloadUrl?: string;
 }
 
 export const MORE_CARTRIDGE_META = {
@@ -99,6 +109,7 @@ export const projects: ProjectItem[] = [
     primaryType: 'app',
     simKey: 'nirvana',
     repoUrl: 'https://github.com/owem11/nirvana-lucid-control',
+    downloadUrl: 'https://nirvana-website-gold.vercel.app/',
     demoUrl: undefined,
     coldStartNote: 'Windows 11 desktop utility · Interactive browser replica runs in offline demo mode.',
     version: 'v2.0',
@@ -122,7 +133,8 @@ export const projects: ProjectItem[] = [
     isFeatured: true,
     primaryType: 'app',
     simKey: 'mediahub',
-    repoUrl: 'https://github.com/owem11',
+    repoUrl: 'https://github.com/owem11/MediaHub-Releases',
+    downloadUrl: 'https://github.com/owem11/MediaHub-Releases/releases',
     demoUrl: undefined,
     coldStartNote: 'Android application - Interactive browser replica runs in offline demo mode.',
     version: 'v1.8',
@@ -148,6 +160,7 @@ export const projects: ProjectItem[] = [
     simKey: 'animerch',
     repoUrl: 'https://github.com/owem11/animerch',
     demoUrl: undefined,
+    expectsWebsite: true,
     coldStartNote:
       'Original backend is offline · Interactive frontend demo simulates the catalog, LRS ranking, auth, admin dashboard, and AI support.',
     version: 'v1.2',
@@ -193,7 +206,7 @@ export const projects: ProjectItem[] = [
     primaryType: 'website',
     simKey: 'typing',
     repoUrl: 'https://github.com/owem11/typing-master',
-    demoUrl: undefined,
+    demoUrl: 'https://typing-master-eight-jade.vercel.app/',
     coldStartNote: '100% client-side. Click the test panel to capture keystrokes without hijacking page scroll.',
     version: 'v1.5',
     year: '2026',
@@ -227,7 +240,7 @@ export const extraRepos: ExtraRepo[] = [
     year: '2023',
     primaryType: 'website',
     repoUrl: 'https://github.com/owem11',
-    demoUrl: 'https://gdsc-gbu.netlify.app',
+    demoUrl: 'https://gdsc-gbu.netlify.app/',
   },
   {
     id: 'dxb-decor',
@@ -246,4 +259,42 @@ export function getFeaturedProjects(): ProjectItem[] {
 
 export function getOverflowProjects(): ProjectItem[] {
   return projects.filter((p) => !p.isFeatured);
+}
+
+export function getProjectCtas(item: {
+  repoUrl?: string;
+  demoUrl?: string;
+  downloadUrl?: string;
+  expectsWebsite?: boolean;
+}): ProjectCta[] {
+  const ctas: ProjectCta[] = [];
+
+  if (item.repoUrl) {
+    ctas.push({
+      kind: 'repo',
+      label: 'Visit Repository',
+      href: item.repoUrl,
+    });
+  }
+
+  if (item.downloadUrl) {
+    ctas.push({
+      kind: 'app',
+      label: 'Get the App',
+      href: item.downloadUrl,
+    });
+  } else if (item.demoUrl) {
+    ctas.push({
+      kind: 'website',
+      label: 'Visit Website',
+      href: item.demoUrl,
+    });
+  } else if (item.expectsWebsite) {
+    ctas.push({
+      kind: 'website',
+      label: 'Visit Website',
+    });
+  }
+
+  return ctas;
 }

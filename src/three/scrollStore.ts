@@ -218,6 +218,7 @@ export function applySlotDomHidden(handle: SlotDomHandle | undefined) {
   if (!handle) return;
   if (handle.wrapEl) {
     handle.wrapEl.style.pointerEvents = 'none';
+    handle.wrapEl.style.minHeight = '';
   }
   if (handle.clipEl) {
     handle.clipEl.style.opacity = '0';
@@ -248,6 +249,7 @@ export function applySlotDomSettled(handle: SlotDomHandle | undefined) {
   if (!handle) return;
   if (handle.wrapEl) {
     handle.wrapEl.style.pointerEvents = 'auto';
+    handle.wrapEl.style.minHeight = '';
   }
   if (handle.clipEl) {
     handle.clipEl.style.position = '';

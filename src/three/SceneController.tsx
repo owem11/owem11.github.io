@@ -34,8 +34,13 @@ export function getCanonicalCameraPosition(
     const distScale = aspect < 1.35 ? 1.18 : 1.02;
     return new THREE.Vector3(6.8 * distScale, 5.4 * distScale, 7.6 * distScale);
   }
-  const distScale = width < 520 ? 1.32 : 1.15;
-  return new THREE.Vector3(6.6 * distScale, 5.8 * distScale, 7.8 * distScale);
+  // Dynamically fit all 6 cartridges within ~88% of phone width with zero clipping
+  const baseDir = new THREE.Vector3(6.8, 5.4, 7.6).normalize();
+  const vFovTan = Math.tan(THREE.MathUtils.degToRad(32 / 2));
+  const deckVisualWidth = 5.6;
+  const neededDistW = deckVisualWidth / 0.88 / (2 * vFovTan * Math.max(0.28, aspect));
+  const dist = Math.max(12.2, neededDistW);
+  return new THREE.Vector3(...ORBIT_TARGET).addScaledVector(baseDir, dist);
 }
 
 export function getBaseViewOffset(
@@ -49,9 +54,10 @@ export function getBaseViewOffset(
       y: -height * 0.015,
     };
   }
+  // Centered horizontally, shifted cleanly into the lower half (~71% down)
   return {
     x: 0,
-    y: -height * 0.19,
+    y: -height * 0.21,
   };
 }
 
@@ -65,6 +71,8 @@ export interface DeckControllerBridge {
 interface SceneControllerProps {
   bridgeRef: MutableRefObject<DeckControllerBridge>;
   controlsRef: MutableRefObject<OrbitControlsImpl | null>;
+  stageWrapRef?: MutableRefObject<HTMLDivElement | null>;
+  isDesktopStage: boolean;
 }
 
 const INSPECT_DISTANCE = 2.8;
@@ -104,6 +112,7 @@ function applyProjectedOverlay(
   canvasRect: DOMRect,
   cornerVec: THREE.Vector3,
   domOpacity: number,
+  isPortraitStretch: boolean,
 ) {
   const { wrapEl, clipEl, scaleEl, color } = handle;
   if (!wrapEl || !clipEl || !scaleEl) return;
@@ -140,9 +149,16 @@ function applyProjectedOverlay(
   const right = Math.max(0, vw - maxX);
   const bottom = Math.max(0, vh - maxY);
   const left = Math.max(0, minX);
-  const domScale = Math.min(1, rectW / vw, rectH / vh);
 
   wrapEl.style.pointerEvents = 'none';
+
+  // Preserve natural stacked height on mobile while clipEl temporarily goes absolute
+  if (isPortraitStretch && !wrapEl.style.minHeight) {
+    const natH = wrapEl.offsetHeight;
+    if (natH > 0) {
+      wrapEl.style.minHeight = `${natH}px`;
+    }
+  }
 
   clipEl.style.position = 'absolute';
   clipEl.style.top = '0px';
@@ -162,22 +178,36 @@ function applyProjectedOverlay(
   scaleEl.style.width = `${vw}px`;
   scaleEl.style.height = `${vh}px`;
   scaleEl.style.overflow = 'hidden';
-  scaleEl.style.transformOrigin = '50% 50%';
-  scaleEl.style.transform = `translate3d(${(cx - vw / 2).toFixed(3)}px, ${(cy - vh / 2).toFixed(3)}px, 0) scale(${domScale.toFixed(5)})`;
+
+  if (isPortraitStretch) {
+    // Uniform width-only scale anchored cleanly to top-left of clip aperture (zero vertical squish!)
+    const domScale = Math.min(1, rectW / vw);
+    scaleEl.style.transformOrigin = '0 0';
+    scaleEl.style.transform = `translate3d(${minX.toFixed(3)}px, ${minY.toFixed(3)}px, 0) scale(${domScale.toFixed(5)})`;
+  } else {
+    const domScale = Math.min(1, rectW / vw, rectH / vh);
+    scaleEl.style.transformOrigin = '50% 50%';
+    scaleEl.style.transform = `translate3d(${(cx - vw / 2).toFixed(3)}px, ${(cy - vh / 2).toFixed(3)}px, 0) scale(${domScale.toFixed(5)})`;
+  }
 }
 
 export function SceneController({
   bridgeRef,
   controlsRef,
+  stageWrapRef,
+  isDesktopStage,
 }: SceneControllerProps) {
   const { camera, gl, scene, size, invalidate } = useThree();
   const initializedRef = useRef(false);
+  const lastIsDesktopRef = useRef(isDesktopStage);
   const lastOffsetWeightRef = useRef(-1);
   const lastSizeRef = useRef({ width: 0, height: 0 });
   const wasControlsDisabledRef = useRef(false);
   const wasInFooterRef = useRef(false);
   const isCardSpinRangeRef = useRef(false);
   const dragPosRef = useRef<{ x: number; y: number } | null>(null);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const dragIntentRef = useRef<'pending' | 'horizontal' | 'vertical' | null>(null);
   const lastUiRef = useRef({ visible: false, isFlippedBack: false, slotLabel: '' });
 
   const scratch = useRef({
@@ -208,10 +238,21 @@ export function SceneController({
   });
 
   // Keep WebGL canvas transparent so the dedicated DOM backdrop behind StageCanvas handles #F4F1EA / #11111F
+  // Re-assert touch-action: pan-y on the inner canvas so OrbitControls never overrides native vertical scroll on mobile
   useEffect(() => {
     scene.background = null;
     gl.setClearColor(0x000000, 0);
-  }, [gl, scene]);
+    gl.domElement.style.touchAction = 'pan-y';
+    return () => {
+      if (typeof document !== 'undefined') {
+        document.body.style.cursor = '';
+        document.documentElement.style.cursor = '';
+        document.body.style.overflow = '';
+        document.documentElement.style.overflow = '';
+      }
+      gl.domElement.style.cursor = '';
+    };
+  }, [gl, isDesktopStage, scene]);
 
   // Register frame invalidator so texture loads & Flip button wake the canvas immediately
   useEffect(() => {
@@ -258,7 +299,10 @@ export function SceneController({
     lastOffsetWeightRef.current = weight;
     lastSizeRef.current = { width, height };
 
-    if (!initializedRef.current) {
+    const modeChanged = lastIsDesktopRef.current !== isDesktopStage;
+    lastIsDesktopRef.current = isDesktopStage;
+
+    if (!initializedRef.current || modeChanged || (!isDesktopStage && scrollState.activeU === 0)) {
       const canonical = getCanonicalCameraPosition(width, height);
       persp.position.copy(canonical);
       persp.lookAt(...ORBIT_TARGET);
@@ -273,13 +317,16 @@ export function SceneController({
       persp.clearViewOffset();
       persp.updateProjectionMatrix();
     };
-  }, [camera, controlsRef, size]);
+  }, [camera, controlsRef, isDesktopStage, size]);
 
   // Unrestricted 360° drag spin + double-click flip across 0.32 <= u < 0.88
+  // Touch swipes wait to distinguish horizontal spin vs vertical native scroll
   useEffect(() => {
     const dom = gl.domElement;
 
     const endDrag = () => {
+      dragIntentRef.current = null;
+      touchStartRef.current = null;
       if (!scrollState.isDraggingCard && !scrollState.isSpinningCard) return;
       scrollState.isDraggingCard = false;
       scrollState.isSpinningCard = false;
@@ -289,6 +336,12 @@ export function SceneController({
 
     const handlePointerDown = (e: PointerEvent) => {
       if (!isCardSpinRangeRef.current) return;
+      if (e.pointerType === 'touch') {
+        touchStartRef.current = { x: e.clientX, y: e.clientY };
+        dragPosRef.current = { x: e.clientX, y: e.clientY };
+        dragIntentRef.current = 'pending';
+        return;
+      }
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       scrollState.isDraggingCard = true;
       scrollState.isSpinningCard = true;
@@ -303,6 +356,43 @@ export function SceneController({
     };
 
     const handlePointerMove = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') {
+        const intent = dragIntentRef.current;
+        const start = touchStartRef.current;
+        if (!intent || !start) return;
+
+        if (intent === 'pending') {
+          const dxTotal = e.clientX - start.x;
+          const dyTotal = e.clientY - start.y;
+          if (Math.hypot(dxTotal, dyTotal) <= 8) return;
+
+          if (Math.abs(dxTotal) > Math.abs(dyTotal) * 1.25) {
+            dragIntentRef.current = 'horizontal';
+            scrollState.isDraggingCard = true;
+            scrollState.isSpinningCard = true;
+            dragPosRef.current = { x: e.clientX, y: e.clientY };
+            invalidate();
+          } else {
+            dragIntentRef.current = 'vertical';
+          }
+          return;
+        }
+
+        if (intent === 'horizontal' && scrollState.isDraggingCard && dragPosRef.current) {
+          const dx = e.clientX - dragPosRef.current.x;
+          const dy = e.clientY - dragPosRef.current.y;
+          dragPosRef.current = { x: e.clientX, y: e.clientY };
+          scrollState.targetSpinY += dx * 0.01;
+          scrollState.targetSpinX = THREE.MathUtils.clamp(
+            scrollState.targetSpinX + dy * 0.003,
+            -0.35,
+            0.35,
+          );
+          invalidate();
+        }
+        return;
+      }
+
       if (!scrollState.isDraggingCard || !dragPosRef.current) return;
       const dx = e.clientX - dragPosRef.current.x;
       const dy = e.clientY - dragPosRef.current.y;
@@ -454,14 +544,35 @@ export function SceneController({
     // Always update camera world matrix before computing vectors or projecting corners
     persp.updateMatrixWorld(true);
 
-    // 3. Expanded inspectable & flippable window: 0.32 <= u < 0.88 (while not jumping or in footer)
+    // 3. Expanded inspectable & flippable window: 0.32 <= u < inspectMaxU (while not jumping or in footer)
+    const isPortraitViewport = size.width < 1024 || size.width < size.height;
+    const settleU = isPortraitViewport ? 0.88 : 0.9;
+    const inspectMaxU = isPortraitViewport ? 0.86 : 0.88;
     const inCardSpinRange =
       !isJump &&
       scrollState.footerProgress <= 0.05 &&
       activeIdx >= 0 &&
       u >= 0.32 &&
-      u < 0.88;
+      u < inspectMaxU;
     scrollState.inspectableSlotIndex = inCardSpinRange ? activeIdx : -1;
+
+    // Release StageCanvas pointer events when a section is settled full-screen so taps hit UI cleanly
+    const wrapElStage = stageWrapRef?.current;
+    if (wrapElStage) {
+      let anySettled = false;
+      for (let i = 0; i < bridge.cartridges.length; i += 1) {
+        if (getSlotUnifiedU(i) >= settleU) {
+          anySettled = true;
+          break;
+        }
+      }
+      const allowCanvasPointer =
+        isJump ||
+        inFooter ||
+        inCardSpinRange ||
+        (scrollState.heroProgress < 0.35 && !anySettled);
+      wrapElStage.style.pointerEvents = allowCanvasPointer ? 'auto' : 'none';
+    }
 
     if (inCardSpinRange) {
       scrollState.lastSettlingSlotIndex = activeIdx;
@@ -494,17 +605,19 @@ export function SceneController({
     }
 
     // Smooth shortest-angle auto-return once exiting inspectable bounds
-    if (isJump || activeIdx < 0 || u >= 0.88 || u < 0.28) {
+    if (isJump || activeIdx < 0 || u >= settleU || u < 0.28) {
       scrollState.isDraggingCard = false;
       scrollState.isSpinningCard = false;
       dragPosRef.current = null;
+      dragIntentRef.current = null;
+      touchStartRef.current = null;
       const curNormY = normalizeAngle(scrollState.cardSpinY);
       scrollState.targetSpinY = scrollState.cardSpinY - curNormY;
       scrollState.targetSpinX = 0;
     }
 
     // Smooth damping every frame (faster return if scrolling rapidly into full-screen)
-    const dampLambda = u >= 0.9 ? 16 : 10;
+    const dampLambda = u >= settleU ? 16 : 10;
     scrollState.cardSpinX = THREE.MathUtils.damp(
       scrollState.cardSpinX,
       scrollState.targetSpinX,
@@ -566,7 +679,9 @@ export function SceneController({
       if (
         group &&
         basePosArr &&
-        (group.scale.x > 1.005 ||
+        (Math.abs(group.scale.x - 1) > 0.005 ||
+          Math.abs(group.scale.y - 1) > 0.005 ||
+          Math.abs(group.scale.z - 1) > 0.005 ||
           Math.abs(group.quaternion.y) > 0.01 ||
           Math.abs(group.quaternion.x) > 0.12 ||
           group.position.y > basePosArr[1] + 1.25)
@@ -583,7 +698,7 @@ export function SceneController({
         applySlotDomHidden(handle);
       } else {
         const slotU = getSlotUnifiedU(i);
-        if (slotU >= 0.9) {
+        if (slotU >= settleU) {
           applySlotDomSettled(handle);
         } else {
           applySlotDomHidden(handle);
@@ -604,8 +719,8 @@ export function SceneController({
       return;
     }
 
-    // At u >= 0.9: finish returning any flipped card (max 250ms fallback so scrolling never stalls)
-    if (u >= 0.9 && !isJump) {
+    // At u >= settleU: finish returning any flipped card (max 250ms fallback so scrolling never stalls)
+    if (u >= settleU && !isJump) {
       if (!isShowingFront) {
         const now = performance.now();
         if (scrollState.settleFlipDeadline === 0) {
@@ -663,11 +778,12 @@ export function SceneController({
 
     const navH = getNavbarHeight();
     const availH = Math.max(200, vh - navH);
+    const isPortraitStretch = vw < 1024 || vw < vh;
 
     // Frustum dimensions at INSPECT_DISTANCE (2.8, safely above near = 0.1)
-    const frustumH =
-      2 * INSPECT_DISTANCE * Math.tan(THREE.MathUtils.degToRad(persp.fov / 2));
-    const frustumW = frustumH * persp.aspect;
+    const vFovRad = THREE.MathUtils.degToRad(persp.fov);
+    const frustumH = 2 * Math.tan(vFovRad / 2) * INSPECT_DISTANCE;
+    const frustumW = frustumH * (vw / Math.max(1, vh));
 
     persp.getWorldDirection(s.camForward);
     s.camBack.copy(s.camForward).negate();
@@ -686,10 +802,15 @@ export function SceneController({
       .addScaledVector(s.camUp, -inspectDownOffset);
 
     const availFrustumH = frustumH * (availH / vh);
-    const inspectScale = Math.min(
-      (frustumW * 0.62) / CARTRIDGE_TOTAL_WIDTH,
-      (availFrustumH * 0.56) / CARTRIDGE_TOTAL_HEIGHT,
-    );
+    const inspectScale = isPortraitStretch
+      ? Math.min(
+          (frustumW * 0.9) / CARTRIDGE_TOTAL_WIDTH,
+          (frustumH * 0.52) / CARTRIDGE_TOTAL_HEIGHT,
+        )
+      : Math.min(
+          (frustumW * 0.62) / CARTRIDGE_TOTAL_WIDTH,
+          (availFrustumH * 0.56) / CARTRIDGE_TOTAL_HEIGHT,
+        );
 
     // Full-viewport expanded target
     s.expandCenterWorld
@@ -699,9 +820,13 @@ export function SceneController({
     const expandScale =
       Math.max(frustumW / FRONT_SCREEN_WIDTH, frustumH / FRONT_SCREEN_HEIGHT) *
       EXPAND_OVERSCAN;
+    const targetSX = (frustumW * EXPAND_OVERSCAN) / FRONT_SCREEN_WIDTH;
+    const targetSY = (frustumH * EXPAND_OVERSCAN) / FRONT_SCREEN_HEIGHT;
 
     // Rotation & Continuous Position/Scale/Pivot
-    let scaleVal = 1;
+    let scaleX = 1;
+    let scaleY = 1;
+    let scaleZ = 1;
     let pivotY = 0;
     let pivotZ = 0;
     let allowOverlay = false;
@@ -713,7 +838,9 @@ export function SceneController({
         s.targetCenterWorld.copy(s.deckWorldPos);
         s.targetCenterWorld.y += Math.sin(cueT * Math.PI) * 0.28;
         s.targetWorldQuat.copy(s.deckSlotWorldQuat);
-        scaleVal = 1;
+        scaleX = 1;
+        scaleY = 1;
+        scaleZ = 1;
         pivotY = 0;
         pivotZ = 0;
         allowOverlay = false;
@@ -726,19 +853,36 @@ export function SceneController({
           persp.quaternion,
           smoothstep(0.18, 0.44, u),
         );
-        scaleVal = THREE.MathUtils.lerp(1, inspectScale, lt);
+        const uniform = THREE.MathUtils.lerp(1, inspectScale, lt);
+        scaleX = uniform;
+        scaleY = uniform;
+        scaleZ = uniform;
         pivotY = THREE.MathUtils.lerp(0, CARTRIDGE_CENTER_Y, lt);
         pivotZ = 0;
         allowOverlay = false;
       } else {
         const ex = clamp01((u - 0.5) / 0.42);
         s.targetCenterWorld.lerpVectors(s.inspectCenterWorld, s.expandCenterWorld, ex);
-        scaleVal = THREE.MathUtils.lerp(inspectScale, expandScale, ex);
-        pivotY = THREE.MathUtils.lerp(CARTRIDGE_CENTER_Y, FRONT_SCREEN_CENTER_Y, ex);
-        pivotZ = FRONT_SCREEN_Z * ex;
+        if (isPortraitStretch) {
+          const stretchT = smoothstep(0.52, 0.88, u);
+          scaleX = THREE.MathUtils.lerp(inspectScale, targetSX, stretchT);
+          scaleY = THREE.MathUtils.lerp(inspectScale, targetSY, stretchT);
+          scaleZ = inspectScale;
+          pivotY = THREE.MathUtils.lerp(CARTRIDGE_CENTER_Y, FRONT_SCREEN_CENTER_Y, stretchT);
+          pivotZ = FRONT_SCREEN_Z * stretchT;
+          allowOverlay = u >= 0.72 && u < 0.92;
+          domOpacity = smoothstep(0.72, 0.84, u);
+        } else {
+          const uniform = THREE.MathUtils.lerp(inspectScale, expandScale, ex);
+          scaleX = uniform;
+          scaleY = uniform;
+          scaleZ = uniform;
+          pivotY = THREE.MathUtils.lerp(CARTRIDGE_CENTER_Y, FRONT_SCREEN_CENTER_Y, ex);
+          pivotZ = FRONT_SCREEN_Z * ex;
+          allowOverlay = u >= 0.78 && u < 0.92;
+          domOpacity = clamp01((u - 0.78) / 0.12);
+        }
         s.targetWorldQuat.copy(persp.quaternion);
-        allowOverlay = u >= 0.78 && u < 0.92;
-        domOpacity = clamp01((u - 0.78) / 0.12);
       }
     } else {
       if (u < 0.4) {
@@ -756,49 +900,87 @@ export function SceneController({
         s.targetWorldQuat.copy(s.targetWorldQuatNoSpin);
       }
 
-      if (u <= 0.48) {
+      if (isPortraitStretch) {
+        if (u <= 0.48) {
+          const a = clamp01(u / 0.48);
+          s.targetCenterWorld.lerpVectors(s.deckWorldPos, s.inspectCenterWorld, a);
+          s.targetCenterWorld.y += Math.sin(a * Math.PI) * CLEARANCE_ARC_HEIGHT;
+          const uniform = THREE.MathUtils.lerp(1, inspectScale, a);
+          scaleX = uniform;
+          scaleY = uniform;
+          scaleZ = uniform;
+          pivotY = THREE.MathUtils.lerp(0, CARTRIDGE_CENTER_Y, a);
+          pivotZ = 0;
+        } else if (u < 0.88) {
+          const stretchT = smoothstep(0.52, 0.88, u);
+          s.targetCenterWorld.lerpVectors(s.inspectCenterWorld, s.expandCenterWorld, stretchT);
+          scaleX = THREE.MathUtils.lerp(inspectScale, targetSX, stretchT);
+          scaleY = THREE.MathUtils.lerp(inspectScale, targetSY, stretchT);
+          scaleZ = inspectScale;
+          pivotY = THREE.MathUtils.lerp(CARTRIDGE_CENTER_Y, FRONT_SCREEN_CENTER_Y, stretchT);
+          pivotZ = FRONT_SCREEN_Z * stretchT;
+        } else {
+          s.targetCenterWorld.copy(s.expandCenterWorld);
+          scaleX = targetSX;
+          scaleY = targetSY;
+          scaleZ = inspectScale;
+          pivotY = FRONT_SCREEN_CENTER_Y;
+          pivotZ = FRONT_SCREEN_Z;
+        }
+      } else if (u <= 0.48) {
         const a = clamp01(u / 0.48);
         s.targetCenterWorld.lerpVectors(s.deckWorldPos, s.inspectCenterWorld, a);
         s.targetCenterWorld.y += Math.sin(a * Math.PI) * CLEARANCE_ARC_HEIGHT;
-        scaleVal = THREE.MathUtils.lerp(1, inspectScale, a);
+        const uniform = THREE.MathUtils.lerp(1, inspectScale, a);
+        scaleX = uniform;
+        scaleY = uniform;
+        scaleZ = uniform;
         pivotY = THREE.MathUtils.lerp(0, CARTRIDGE_CENTER_Y, a);
         pivotZ = 0;
       } else if (u < 0.9) {
         const b = clamp01((u - 0.48) / 0.42);
         s.targetCenterWorld.lerpVectors(s.inspectCenterWorld, s.expandCenterWorld, b);
-        scaleVal = THREE.MathUtils.lerp(inspectScale, expandScale, b);
+        const uniform = THREE.MathUtils.lerp(inspectScale, expandScale, b);
+        scaleX = uniform;
+        scaleY = uniform;
+        scaleZ = uniform;
         pivotY = THREE.MathUtils.lerp(CARTRIDGE_CENTER_Y, FRONT_SCREEN_CENTER_Y, b);
         pivotZ = FRONT_SCREEN_Z * b;
       } else {
         s.targetCenterWorld.copy(s.expandCenterWorld);
-        scaleVal = expandScale;
+        scaleX = expandScale;
+        scaleY = expandScale;
+        scaleZ = expandScale;
         pivotY = FRONT_SCREEN_CENTER_Y;
         pivotZ = FRONT_SCREEN_Z;
       }
 
-      // Auto-frame while spun/flipped so the entire back spec sticker stays readable without clipping
+      // Auto-frame while spun/flipped so the entire back spec sticker stays undistorted & readable
       if (spinAmount > 0) {
-        const baseScale = scaleVal;
         const basePivotY = pivotY;
         const basePivotZ = pivotZ;
         s.baseCenterWorld.copy(s.targetCenterWorld);
-        scaleVal = THREE.MathUtils.lerp(baseScale, Math.min(baseScale, inspectScale), spinAmount);
+        scaleX = THREE.MathUtils.lerp(scaleX, Math.min(scaleX, inspectScale), spinAmount);
+        scaleY = THREE.MathUtils.lerp(scaleY, Math.min(scaleY, inspectScale), spinAmount);
+        scaleZ = THREE.MathUtils.lerp(scaleZ, Math.min(scaleZ, inspectScale), spinAmount);
         s.targetCenterWorld.lerpVectors(s.baseCenterWorld, s.inspectCenterWorld, spinAmount);
         pivotY = THREE.MathUtils.lerp(basePivotY, CARTRIDGE_CENTER_Y, spinAmount);
         pivotZ = THREE.MathUtils.lerp(basePivotZ, 0, spinAmount);
       }
 
       const slotP = scrollState.slotProgresses[activeIdx] ?? 0;
-      allowOverlay = slotP > 0 && u >= 0.78 && u < 0.9;
-      domOpacity = clamp01((u - 0.78) / 0.1);
+      if (isPortraitStretch) {
+        allowOverlay = slotP > 0 && u >= 0.72 && u < 0.88;
+        domOpacity = smoothstep(0.72, 0.84, u);
+      } else {
+        allowOverlay = slotP > 0 && u >= 0.78 && u < 0.9;
+        domOpacity = clamp01((u - 0.78) / 0.1);
+      }
     }
 
-    // Pivot-accurate world position
-    s.pivotLocal.set(0, pivotY, pivotZ);
-    s.pivotOffsetWorld
-      .copy(s.pivotLocal)
-      .multiplyScalar(scaleVal)
-      .applyQuaternion(s.targetWorldQuat);
+    // Pivot-accurate world position (supports per-axis scale for portrait screen stretch)
+    s.pivotLocal.set(0, pivotY * scaleY, pivotZ * scaleZ);
+    s.pivotOffsetWorld.copy(s.pivotLocal).applyQuaternion(s.targetWorldQuat);
     s.targetWorldPos.copy(s.targetCenterWorld).sub(s.pivotOffsetWorld);
 
     // Convert world -> parent local space cleanly
@@ -810,7 +992,7 @@ export function SceneController({
 
     activeGroup.position.copy(s.localPos);
     activeGroup.quaternion.copy(s.localQuat);
-    activeGroup.scale.setScalar(scaleVal);
+    activeGroup.scale.set(scaleX, scaleY, scaleZ);
     activeGroup.updateMatrixWorld(true);
 
     // 4. Hard Dead-Flat, Pinned & Front-Facing Guard before showing 2D DOM overlay!
@@ -837,6 +1019,7 @@ export function SceneController({
         canvasRect,
         s.cornerVec,
         domOpacity,
+        isPortraitStretch,
       );
     }
   });

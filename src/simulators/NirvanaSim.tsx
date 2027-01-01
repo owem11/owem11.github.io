@@ -384,12 +384,12 @@ export default function NirvanaSim({ isActive }: SimulatorProps) {
 
   return (
     <div
-      className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden"
+      className="relative flex min-h-[420px] min-w-0 flex-1 flex-col overflow-x-auto lg:h-full lg:min-h-0 lg:overflow-hidden"
       style={{ backgroundColor: palette.backdrop, color: palette.text }}
     >
       {/* Compact Top Preview Switcher Bar (~36px) */}
       <div
-        className="flex h-9 shrink-0 items-center justify-between gap-2 border-b px-2.5 sm:px-3"
+        className="flex min-h-9 shrink-0 flex-wrap items-center justify-between gap-2 border-b px-2.5 py-1 sm:px-3 lg:h-9 lg:flex-nowrap lg:py-0"
         style={{ backgroundColor: palette.topbar, borderColor: palette.border }}
       >
         {/* Left: 3 Surface Tabs */}

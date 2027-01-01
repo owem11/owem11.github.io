@@ -1,6 +1,11 @@
 import type { ReactNode } from 'react';
-import { ExternalLink, Github, Terminal } from 'lucide-react';
-import type { MORE_CARTRIDGE_META, ProjectItem } from '../data/projects';
+import { Download, ExternalLink, Github, Terminal } from 'lucide-react';
+import {
+  getProjectCtas,
+  type CtaKind,
+  type MORE_CARTRIDGE_META,
+  type ProjectItem,
+} from '../data/projects';
 import { SimulatorHost, hasSimulator } from '../simulators';
 
 type SectionData = ProjectItem | typeof MORE_CARTRIDGE_META;
@@ -16,6 +21,12 @@ interface ProjectSectionProps {
 
 function isProjectItem(item: SectionData): item is ProjectItem {
   return 'isFeatured' in item;
+}
+
+function renderCtaIcon(kind: CtaKind) {
+  if (kind === 'repo') return <Github className="h-3.5 w-3.5 shrink-0" />;
+  if (kind === 'app') return <Download className="h-3.5 w-3.5 shrink-0" />;
+  return <ExternalLink className="h-3.5 w-3.5 shrink-0" />;
 }
 
 export function ProjectSection({
@@ -42,32 +53,25 @@ export function ProjectSection({
   const resolvedStatus =
     statusHint ?? (isActive ? (simRegistered ? 'LIVE SIM' : 'ACTIVE') : 'STANDBY');
 
-  const primaryCtaLabel = isFullProject
-    ? project.primaryType === 'app'
-      ? 'Get the app'
-      : 'Open the full website'
-    : '';
-  const primaryCtaHref = isFullProject
-    ? project.primaryType === 'app'
-      ? project.repoUrl
-      : project.demoUrl || project.repoUrl
-    : '';
-  const showSecondaryCodeLink =
-    isFullProject && primaryCtaHref !== project.repoUrl;
+  const ctas = isFullProject ? getProjectCtas(project) : [];
+  const hasMultipleCtas = ctas.length > 1;
+  const secondaryCtaClass = isLightText
+    ? 'border-2 border-white/80 bg-white/12 text-white hover:bg-white/22'
+    : 'border-2 border-[#11111F]/70 bg-[#11111F]/10 text-[#11111F] hover:bg-[#11111F]/18';
 
   return (
     <section
       id={project.id}
-      className="relative z-10 flex min-h-full flex-col justify-center scroll-mt-0 pt-[72px] pb-8 lg:min-h-screen lg:pt-20 lg:pb-10"
+      className="pointer-events-auto relative z-10 flex h-auto min-h-[100dvh] scroll-mt-14 flex-col justify-center overflow-visible pt-20 pb-10 opacity-100 visible sm:pt-20 sm:pb-12 lg:min-h-screen lg:scroll-mt-0 lg:pt-20 lg:pb-10"
       style={{
         backgroundColor: project.color,
         color: project.textColor,
       }}
     >
       {/* Keep exact outer container width/split/padding; items-start locks both columns to identical top Y */}
-      <div className="mx-auto grid w-full max-w-[1560px] grid-cols-1 items-start gap-6 px-5 sm:px-8 lg:grid-cols-[minmax(300px,30%)_1fr] lg:gap-8 lg:px-10 xl:gap-10">
+      <div className="mx-auto grid w-full max-w-[1560px] grid-cols-1 items-start gap-6 px-4 sm:px-6 lg:grid-cols-[minmax(300px,30%)_1fr] lg:gap-8 lg:px-10 xl:gap-10">
         {/* Left ~30%: Uniform top-left baseline across every rig */}
-        <div className="flex flex-col pt-1">
+        <div className="flex min-w-0 flex-col pt-1">
           <div className="flex min-h-[28px] flex-wrap items-center gap-2 font-mono text-xs font-bold uppercase tracking-wider">
             <span className="rounded-[6px] border-2 border-[#11111F] bg-[#FFFFFF] px-2.5 py-0.5 text-[#11111F] brutal-shadow-sm">
               {project.serial}
@@ -82,16 +86,16 @@ export function ProjectSection({
             )}
           </div>
 
-          <h2 className="mt-3 font-display text-4xl font-bold leading-[0.98] tracking-[-0.03em] sm:text-5xl lg:text-[3.35rem] xl:text-[3.85rem] 2xl:text-[4.35rem]">
+          <h2 className="mt-3 break-words font-display text-3xl font-bold leading-[0.98] tracking-[-0.03em] sm:text-5xl lg:text-[3.35rem] xl:text-[3.85rem] 2xl:text-[4.35rem]">
             {project.title}
           </h2>
 
-          <p className="mt-8 text-base font-medium leading-snug lg:mt-10 lg:text-[17px] xl:mt-12">
+          <p className="mt-5 break-words text-base font-medium leading-snug sm:mt-8 lg:mt-10 lg:text-[17px] xl:mt-12">
             {project.shortPitch}
           </p>
 
           {isFullProject && (
-            <p className={`mt-3 text-sm leading-relaxed lg:text-[15px] ${mutedClass}`}>
+            <p className={`mt-3 break-words text-sm leading-relaxed lg:text-[15px] ${mutedClass}`}>
               {project.description}
             </p>
           )}
@@ -109,29 +113,41 @@ export function ProjectSection({
             </div>
           )}
 
-          {isFullProject && (
-            <div className="mt-4 flex flex-wrap items-center gap-4">
-              <a
-                href={primaryCtaHref}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-2 rounded-[9px] border-2 border-[#11111F] bg-[#FFFFFF] px-5 py-2.5 font-display text-xs font-bold uppercase tracking-wider text-[#11111F] brutal-shadow-sm transition-transform duration-150 hover:-translate-y-0.5 sm:text-sm"
-              >
-                <ExternalLink className="h-4 w-4" />
-                {primaryCtaLabel}
-              </a>
+          {isFullProject && ctas.length > 0 && (
+            <div className="mt-4 flex flex-wrap items-center gap-2.5">
+              {ctas.map((cta) => {
+                const isPrimary = !hasMultipleCtas || cta.kind !== 'repo';
+                const baseClass = isPrimary
+                  ? 'border-2 border-[#11111F] bg-[#FFFFFF] text-[#11111F] brutal-shadow-sm'
+                  : secondaryCtaClass;
 
-              {showSecondaryCodeLink && (
-                <a
-                  href={project.repoUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold underline decoration-2 underline-offset-4 transition-opacity hover:opacity-80 sm:text-sm"
-                >
-                  <Github className="h-4 w-4" />
-                  Read the code
-                </a>
-              )}
+                if (!cta.href) {
+                  return (
+                    <span
+                      key={cta.kind}
+                      aria-disabled="true"
+                      title="Live website URL pending"
+                      className={`inline-flex cursor-not-allowed items-center gap-2 rounded-[9px] px-4 py-2.5 font-display text-xs font-bold uppercase tracking-wider opacity-55 sm:text-[13px] ${baseClass}`}
+                    >
+                      {renderCtaIcon(cta.kind)}
+                      {cta.label}
+                    </span>
+                  );
+                }
+
+                return (
+                  <a
+                    key={cta.kind}
+                    href={cta.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={`inline-flex items-center gap-2 rounded-[9px] px-4 py-2.5 font-display text-xs font-bold uppercase tracking-wider transition-transform duration-150 hover:-translate-y-0.5 sm:text-[13px] ${baseClass}`}
+                  >
+                    {renderCtaIcon(cta.kind)}
+                    {cta.label}
+                  </a>
+                );
+              })}
             </div>
           )}
 
@@ -147,12 +163,12 @@ export function ProjectSection({
         </div>
 
         {/* Right ~70%: Solid black top bar + pure white body wrapper */}
-        <div className="flex w-full flex-col overflow-hidden rounded-[14px] border-2 border-[#11111F] bg-white text-[#11111F] brutal-shadow-lg">
+        <div className="flex w-full min-w-0 max-w-full flex-col overflow-hidden rounded-[14px] border-2 border-[#11111F] bg-white text-[#11111F] brutal-shadow-lg">
           {/* Top Utility Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#11111F] bg-[#11111F] px-4 py-2.5 text-white">
-            <div className="flex min-w-0 items-center gap-2 font-mono text-xs font-semibold">
+          <div className="flex items-center justify-between gap-2 border-b-2 border-[#11111F] bg-[#11111F] px-3 py-2 text-white sm:px-4 sm:py-2.5">
+            <div className="flex min-w-0 items-center gap-2 font-mono text-[11px] font-semibold sm:text-xs">
               <Terminal className="h-3.5 w-3.5 shrink-0 text-[#FFD426]" />
-              <span className="truncate">{resolvedBarTitle}</span>
+              <span className="min-w-0 truncate">{resolvedBarTitle}</span>
             </div>
             <div className="flex shrink-0 items-center gap-2.5 font-mono text-[10px] font-bold uppercase tracking-wider">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-2 py-0.5 text-white/90">
@@ -171,8 +187,8 @@ export function ProjectSection({
             </div>
           </div>
 
-          {/* Pure white simulator content area wrapper (strictly fixed height across all tabs) */}
-          <div className="flex h-[540px] flex-col overflow-hidden bg-white sm:h-[580px] lg:h-[min(74vh,680px)]">
+          {/* Pure white simulator content area wrapper (fluid height on mobile, strictly fixed height on desktop) */}
+          <div className="flex min-h-[380px] min-w-0 flex-col bg-white lg:h-[min(74vh,680px)] lg:min-h-0 lg:overflow-hidden">
             {children ??
               (simRegistered ? (
                 <SimulatorHost

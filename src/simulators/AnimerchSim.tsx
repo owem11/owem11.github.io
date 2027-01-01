@@ -352,7 +352,7 @@ export default function AnimerchSim({ isActive }: SimulatorProps) {
         backgroundColor: 'var(--am-bg)',
         color: 'var(--am-text)',
       }}
-      className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden"
+      className="relative flex h-[540px] min-h-0 min-w-0 flex-1 flex-col overflow-hidden lg:h-full"
     >
       {/* Single inner scrollable storefront pane */}
       <div

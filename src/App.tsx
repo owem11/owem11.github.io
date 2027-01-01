@@ -22,12 +22,41 @@ import {
   triggerScrollJumpSnap,
   type InspectUiState,
 } from './three/scrollStore';
+import { useIsDesktopStage } from './hooks/useIsDesktopStage';
 import { PortfolioProvider, usePortfolio } from './context/PortfolioContext';
 import { MORE_CARTRIDGE_META, getFeaturedProjects } from './data/projects';
 
 gsap.registerPlugin(ScrollTrigger);
 
+const CLEAR_STYLE_PROPS = [
+  'transform',
+  'transformOrigin',
+  'clipPath',
+  'opacity',
+  'visibility',
+  'pointerEvents',
+  'width',
+  'height',
+  'minHeight',
+  'position',
+  'top',
+  'left',
+  'zIndex',
+  'willChange',
+  'display',
+  'overflow',
+  'backgroundColor',
+] as const;
+
+function clearElementInlineStyles(el: HTMLElement | null) {
+  if (!el) return;
+  for (const prop of CLEAR_STYLE_PROPS) {
+    el.style[prop] = '';
+  }
+}
+
 function PortfolioShell() {
+  const isDesktopStage = useIsDesktopStage();
   const {
     activeSectionId,
     setActiveSectionId,
@@ -102,12 +131,24 @@ function PortfolioShell() {
   };
 
   useEffect(() => {
+    // --- ALL VIEWPORTS: Full 3D Stage & ScrollTrigger Choreography (Lenis desktop-only) ---
     resetScrollState(deckSlots.length);
     syncStageVisibility.current(true);
     setHydrated((v) => v + 1);
+    setInspectUi({ visible: false, isFlippedBack: false, slotLabel: '' });
     scrollState.onInspectUiChange = (nextState) => {
       setInspectUi(nextState);
     };
+
+    for (let i = 0; i < deckSlots.length; i += 1) {
+      clearElementInlineStyles(wrapRefs.current[i]);
+      clearElementInlineStyles(clipRefs.current[i]);
+      clearElementInlineStyles(scaleRefs.current[i]);
+    }
+    document.body.style.cursor = '';
+    document.documentElement.style.cursor = '';
+    document.body.style.overflow = '';
+    document.documentElement.style.overflow = '';
 
     deckSlots.forEach((slot, i) => {
       scrollState.slotDomHandles[i] = {
@@ -119,11 +160,17 @@ function PortfolioShell() {
       applySlotDomHidden(scrollState.slotDomHandles[i]);
     });
 
-    const lenis = new Lenis({
-      lerp: 0.11,
-      smoothWheel: true,
-    });
-    lenisRef.current = lenis;
+    const hideThreshold = isDesktopStage ? 0.78 : 0.72;
+    const settleThreshold = isDesktopStage ? 0.9 : 0.88;
+
+    let lenis: Lenis | null = null;
+    if (isDesktopStage) {
+      lenis = new Lenis({
+        lerp: 0.11,
+        smoothWheel: true,
+      });
+      lenisRef.current = lenis;
+    }
 
     const getUnifiedU = (index: number): number => {
       const slotP = Math.max(0, Math.min(1, scrollState.slotProgresses[index] ?? 0));
@@ -132,11 +179,22 @@ function PortfolioShell() {
       return appP * 0.48;
     };
 
+    const syncFooterBackdrop = (contactRect: DOMRect | undefined, vh: number) => {
+      const backdropEl = footerBackdropRef.current;
+      if (!backdropEl) return;
+      if (contactRect && contactRect.top < vh) {
+        backdropEl.style.top = `${Math.max(0, contactRect.top).toFixed(1)}px`;
+        backdropEl.style.visibility = 'visible';
+      } else {
+        backdropEl.style.top = '100dvh';
+        backdropEl.style.visibility = 'hidden';
+      }
+    };
+
     const syncAllFromTriggers = () => {
-      // Strictly ignore ALL ScrollTrigger sync while a direct jump sequence is active
       if (scrollState.selectedJumpIndex !== null) return;
 
-      const vh = window.innerHeight || 1;
+      const vh = window.visualViewport?.height ?? window.innerHeight ?? 1;
       const scrollY = window.scrollY;
 
       let anyAnimating = false;
@@ -146,6 +204,10 @@ function PortfolioShell() {
       const heroEl = document.getElementById('hero');
       const heroRect = heroEl?.getBoundingClientRect();
       const heroVisible = heroRect ? heroRect.bottom > 0 : scrollY < vh;
+      if (heroRect) {
+        const heroSpan = Math.max(1, heroRect.height);
+        scrollState.heroProgress = clamp01(-heroRect.top / heroSpan);
+      }
 
       for (let i = 0; i < deckSlots.length; i += 1) {
         const aTrig = approachTriggersRef.current[i];
@@ -160,9 +222,9 @@ function PortfolioShell() {
           anyAnimating = true;
         }
 
-        if (u < 0.78) {
+        if (u < hideThreshold) {
           applySlotDomHidden(handle);
-        } else if (u >= 0.9 && isCardShowingFront()) {
+        } else if (u >= settleThreshold && isCardShowingFront()) {
           applySlotDomSettled(handle);
         }
 
@@ -181,7 +243,6 @@ function PortfolioShell() {
         }
       }
 
-      // Scroll-to-dock sync (ref-guarded discrete state update only!)
       if (scrollState.heroProgress > 0.12 && scrollState.userEjectedOnHero) {
         scrollState.userEjectedOnHero = false;
       }
@@ -199,16 +260,7 @@ function PortfolioShell() {
         ? clamp01((vh - contactRect.top) / Math.max(1, vh))
         : 0;
       scrollState.footerProgress = footerProgress;
-      const backdropEl = footerBackdropRef.current;
-      if (backdropEl) {
-        if (contactRect && contactRect.top < vh) {
-          backdropEl.style.top = `${Math.max(0, contactRect.top).toFixed(1)}px`;
-          backdropEl.style.visibility = 'visible';
-        } else {
-          backdropEl.style.top = '100vh';
-          backdropEl.style.visibility = 'hidden';
-        }
-      }
+      syncFooterBackdrop(contactRect, vh);
       if (contactRect && contactRect.top <= vh * 0.45) {
         chosenActive = 'contact';
       }
@@ -234,7 +286,7 @@ function PortfolioShell() {
 
     const finishJump = (pauseStage: boolean) => {
       scrollState.selectedJumpIndex = null;
-      lenis.start();
+      lenis?.start();
       ScrollTrigger.update();
       syncAllFromTriggers();
       if (pauseStage) {
@@ -263,7 +315,6 @@ function PortfolioShell() {
     const onLenisScroll = () => {
       if (scrollState.selectedJumpIndex !== null) return;
       ScrollTrigger.update();
-      // Keep footerProgress & StageCanvas wake state in sync even past the last pinned slot trigger
       const contactEl = document.getElementById('contact');
       if (contactEl) {
         const vh = window.innerHeight || 1;
@@ -274,22 +325,40 @@ function PortfolioShell() {
         }
       }
     };
-    lenis.on('scroll', onLenisScroll);
 
     const updateLenis = (time: number) => {
-      lenis.raf(time * 1000);
+      lenis?.raf(time * 1000);
     };
-    gsap.ticker.add(updateLenis);
-    gsap.ticker.lagSmoothing(0);
+
+    if (lenis) {
+      lenis.on('scroll', onLenisScroll);
+      gsap.ticker.add(updateLenis);
+      gsap.ticker.lagSmoothing(0);
+    }
+
+    // Native scroll listener for mobile / non-Lenis smooth momentum updates
+    const onNativeScroll = () => {
+      if (scrollState.selectedJumpIndex !== null) return;
+      ScrollTrigger.update();
+      syncAllFromTriggers();
+      scrollState.onFrameInvalidate?.();
+    };
+    if (!lenis) {
+      window.addEventListener('scroll', onNativeScroll, { passive: true });
+    }
 
     registerScrollHandler((sectionId: string) => {
       if (sectionId === 'hero') {
         cancelJump();
         syncStageVisibility.current(true);
-        lenis.scrollTo(0, {
-          duration: 0.6,
-          onComplete: syncAllFromTriggers,
-        });
+        if (lenis) {
+          lenis.scrollTo(0, {
+            duration: 0.6,
+            onComplete: syncAllFromTriggers,
+          });
+        } else {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
         return;
       }
 
@@ -299,11 +368,15 @@ function PortfolioShell() {
         syncStageVisibility.current(true);
         const contactEl = document.getElementById('contact');
         if (contactEl) {
-          lenis.scrollTo(contactEl, {
-            offset: 0,
-            duration: 0.7,
-            onComplete: syncAllFromTriggers,
-          });
+          if (lenis) {
+            lenis.scrollTo(contactEl, {
+              offset: 0,
+              duration: 0.7,
+              onComplete: syncAllFromTriggers,
+            });
+          } else {
+            contactEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
         }
         return;
       }
@@ -313,25 +386,26 @@ function PortfolioShell() {
       if (slotIdx >= 0 && targetTrig) {
         const targetY = Math.round(targetTrig.end - 4);
 
-        // No-op / gentle scroll if already active and settled at this section
         if (activeIdRef.current === sectionId && Math.abs(window.scrollY - targetY) < 40) {
           return;
         }
         if (activeIdRef.current === sectionId && sectionId === 'more') {
-          lenis.scrollTo(targetY, { duration: 0.45 });
+          if (lenis) {
+            lenis.scrollTo(targetY, { duration: 0.45 });
+          } else {
+            window.scrollTo({ top: targetY, behavior: 'smooth' });
+          }
           return;
         }
 
-        // 1. Synchronously hide EVERY slot overlay so pure #F4F1EA 3D deck is visible frame 1
         deckSlots.forEach((_, idx) => {
           applySlotDomHidden(scrollState.slotDomHandles[idx]);
         });
 
-        // 2. Isolate jump state & start 1200ms timer
         scrollState.userEjectedOnHero = false;
         scrollState.footerProgress = 0;
         if (footerBackdropRef.current) {
-          footerBackdropRef.current.style.top = '100vh';
+          footerBackdropRef.current.style.top = '100dvh';
           footerBackdropRef.current.style.visibility = 'hidden';
         }
         scrollState.selectedJumpIndex = slotIdx;
@@ -351,11 +425,13 @@ function PortfolioShell() {
         syncActiveSectionId.current(sectionId);
         syncStageVisibility.current(true);
 
-        // 3. Stop Lenis & teleport scroll position behind hidden overlay
-        lenis.stop();
-        lenis.scrollTo(targetY, { immediate: true, force: true });
+        if (lenis) {
+          lenis.stop();
+          lenis.scrollTo(targetY, { immediate: true, force: true });
+        }
         window.scrollTo(0, targetY);
         ScrollTrigger.update();
+        scrollState.onFrameInvalidate?.();
       }
     });
 
@@ -373,6 +449,8 @@ function PortfolioShell() {
           },
         });
       }
+
+      const pinFactor = isDesktopStage ? 0.65 : 0.55;
 
       deckSlots.forEach((_, i) => {
         const wrapEl = wrapRefs.current[i];
@@ -409,7 +487,7 @@ function PortfolioShell() {
         const pinTrig = ScrollTrigger.create({
           trigger: wrapEl,
           start: 'top top',
-          end: () => `+=${Math.round(window.innerHeight * 0.65)}`,
+          end: () => `+=${Math.round((window.innerHeight || 720) * pinFactor)}`,
           pin: true,
           pinSpacing: true,
           anticipatePin: 1,
@@ -480,11 +558,22 @@ function PortfolioShell() {
         if (scrollState.selectedJumpIndex === null) {
           syncAllFromTriggers();
         }
+        scrollState.onFrameInvalidate?.();
       }, 150);
     };
-    window.addEventListener('resize', handleResize);
+    window.addEventListener('resize', handleResize, { passive: true });
+    window.visualViewport?.addEventListener('resize', handleResize, { passive: true });
 
     ScrollTrigger.refresh();
+    // Keep previously active project section cleanly settled when resizing across the 1024px breakpoint
+    const prevActiveSlotIdx = deckSlots.findIndex((s) => s.id === activeIdRef.current);
+    if (prevActiveSlotIdx >= 0 && window.scrollY > 80) {
+      const targetTrig = pinTriggersRef.current[prevActiveSlotIdx];
+      if (targetTrig) {
+        window.scrollTo(0, Math.round(targetTrig.end - 4));
+        ScrollTrigger.update();
+      }
+    }
     syncAllFromTriggers();
 
     return () => {
@@ -492,6 +581,8 @@ function PortfolioShell() {
       scrollState.onInspectUiChange = null;
       window.clearTimeout(resizeTimer);
       window.removeEventListener('resize', handleResize);
+      window.visualViewport?.removeEventListener('resize', handleResize);
+      window.removeEventListener('scroll', onNativeScroll);
       window.removeEventListener('wheel', cancelJump);
       window.removeEventListener('touchstart', cancelJump);
       window.removeEventListener('keydown', onKeyInterrupt);
@@ -499,21 +590,33 @@ function PortfolioShell() {
       pinTriggersRef.current = [];
       approachTriggersRef.current = [];
       ctx.revert();
-      gsap.ticker.remove(updateLenis);
-      lenis.off('scroll', onLenisScroll);
-      lenis.destroy();
-      lenisRef.current = null;
+      if (lenis) {
+        gsap.ticker.remove(updateLenis);
+        lenis.off('scroll', onLenisScroll);
+        lenis.destroy();
+        lenisRef.current = null;
+      }
+
+      for (let i = 0; i < deckSlots.length; i += 1) {
+        clearElementInlineStyles(wrapRefs.current[i]);
+        clearElementInlineStyles(clipRefs.current[i]);
+        clearElementInlineStyles(scaleRefs.current[i]);
+      }
+      document.body.style.cursor = '';
+      document.documentElement.style.cursor = '';
+      document.body.style.overflow = '';
+      document.documentElement.style.overflow = '';
     };
-  }, [deckSlots, registerScrollHandler]);
+  }, [deckSlots, isDesktopStage, registerScrollHandler]);
 
   return (
     <div className="relative isolate min-h-screen overflow-x-clip bg-[#F4F1EA] text-[#11111F]">
-      {/* Dedicated #11111F footer backdrop placed strictly behind StageCanvas */}
+      {/* Dedicated #11111F footer backdrop placed strictly behind StageCanvas on all viewports */}
       <div
         ref={footerBackdropRef}
         aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 bottom-0 z-0 bg-[#11111F]"
-        style={{ top: '100vh', visibility: 'hidden' }}
+        className="pointer-events-none fixed inset-x-0 z-0 h-screen bg-[#11111F]"
+        style={{ top: '100dvh', height: '100dvh', visibility: 'hidden' }}
       />
       <StageCanvas />
       <Navbar />
@@ -530,7 +633,7 @@ function PortfolioShell() {
               ref={(el) => {
                 wrapRefs.current[index] = el;
               }}
-              className="pointer-events-none relative z-10 min-h-screen bg-transparent"
+              className="pointer-events-none relative z-10 h-auto min-h-[100dvh] overflow-visible bg-transparent lg:min-h-screen"
             >
               <div
                 ref={(el) => {
@@ -548,10 +651,10 @@ function PortfolioShell() {
                   {isMoreBay ? (
                     <section
                       id="more"
-                      className="relative z-10 min-h-full min-h-screen w-full bg-[#38BDF8] px-3 pt-24 pb-16 text-[#11111F] sm:px-5 lg:px-7"
+                      className="relative z-10 h-auto min-h-[100dvh] w-full scroll-mt-14 bg-[#38BDF8] px-4 pt-20 pb-10 text-[#11111F] sm:px-6 sm:pt-20 sm:pb-12 lg:min-h-screen lg:scroll-mt-0 lg:px-7 lg:pt-24 lg:pb-16"
                     >
                       <div className="mx-auto w-full max-w-[1720px]">
-                        <h2 className="mb-8 text-center font-display text-4xl font-bold tracking-[-0.03em] text-white sm:mb-10 sm:text-5xl lg:text-6xl xl:text-[4.5rem] 2xl:text-[5rem]">
+                        <h2 className="mb-6 break-words text-center font-display text-3xl font-bold tracking-[-0.03em] text-white sm:mb-10 sm:text-5xl lg:text-6xl xl:text-[4.5rem] 2xl:text-[5rem]">
                           More Projects &amp; Archives
                         </h2>
                         <SimulatorHost
